@@ -1,0 +1,4136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="build-version" content="5.0.0" />
+  <title>Astra Leshi: The Curved Blade of the Winds</title>
+  <meta name="claude:search" content="An interactive anime-style short film with branching choices, drawn live on a canvas. A silver-haired swordsman fights a giant samurai skeleton and a shadow lord with wind-blade combat. Watch, pick choices, and see one of two endings. Resembles a visual novel crossed with a fight animation." />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background-color: #030407;
+      color: #f0f4f8;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #stage-wrapper {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      max-width: 177.78vh;
+      max-height: 56.25vw;
+      background: #060811;
+      box-shadow: 0 0 60px rgba(0, 0, 0, 0.98);
+      overflow: hidden;
+    }
+    #stage-wrapper::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:6;background:radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(2,3,8,.55) 100%)}
+    canvas {
+      filter: contrast(1.07) saturate(1.16) brightness(1.02);
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    /* Cinematic widescreen letterbox bars */
+    .letterbox {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 36px;
+      background: #020306;
+      z-index: 8;
+      pointer-events: none;
+    }
+    #letterbox-top { top: 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    #letterbox-bottom { bottom: 0; border-top: 1px solid rgba(255,255,255,0.07); }
+
+    #hud-top {
+      position: absolute;
+      top: 7px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 12;
+      font-size: 12px;
+      letter-spacing: 0.8px;
+      color: rgba(226, 232, 240, 0.85);
+    }
+    #hud-controls {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .hud-btn {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      color: #e0f2fe;
+      padding: 3px 10px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .hud-btn:hover {
+      background: rgba(30, 58, 95, 0.95);
+      border-color: #38bdf8;
+    }
+    #subtitle-box {
+      position: absolute;
+      bottom: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 84%;
+      max-width: 940px;
+      background: linear-gradient(180deg, rgba(8, 12, 24, 0.86), rgba(4, 7, 15, 0.95));
+      border: 1px solid rgba(125, 211, 252, 0.34);
+      border-radius: 10px;
+      padding: 13px 22px;
+      text-align: center;
+      z-index: 14;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.28s ease;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.8);
+    }
+    #subtitle-box.visible {
+      opacity: 1;
+    }
+    #speaker-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1.8px;
+      margin-bottom: 4px;
+      color: #7dd3fc;
+    }
+    #dialogue-text {
+      font-size: clamp(15px, 1.8vw, 20.5px);
+      line-height: 1.4;
+      color: #f8fafc;
+      font-weight: 400;
+    }
+    #choice-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(5, 8, 18, 0.74);
+      backdrop-filter: blur(3px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      padding: 24px;
+    }
+    #choice-overlay.active {
+      display: flex;
+      animation: fadeIn 0.35s ease forwards;
+    }
+    #choice-prompt {
+      font-size: clamp(18px, 2.3vw, 28px);
+      font-weight: 700;
+      color: #e0f2fe;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.95);
+      margin-bottom: 24px;
+      text-align: center;
+      max-width: 780px;
+    }
+    .choice-cards {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 20px;
+      justify-content: center;
+      max-width: 860px;
+      width: 100%;
+    }
+    .choice-btn {
+      flex: 1 1 320px;
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.95), rgba(9, 13, 26, 0.98));
+      border: 2px solid rgba(125, 211, 252, 0.45);
+      border-radius: 12px;
+      padding: 20px 22px;
+      color: #f8fafc;
+      cursor: pointer;
+      text-align: left;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.65);
+    }
+    .choice-btn:hover {
+      transform: translateY(-4px);
+      border-color: #38bdf8;
+      box-shadow: 0 14px 36px rgba(56, 189, 248, 0.35);
+    }
+    .choice-btn .choice-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 1.3px;
+      color: #38bdf8;
+      margin-bottom: 6px;
+    }
+    .choice-btn .choice-title {
+      font-size: clamp(16px, 1.7vw, 20px);
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+    .choice-btn .choice-desc {
+      font-size: 13.5px;
+      color: #cbd5e1;
+      line-height: 1.4;
+    }
+    #title-overlay, #ending-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 25;
+      text-align: center;
+      padding: 24px;
+      background: radial-gradient(circle at 62% 45%, rgba(12, 20, 38, 0.22) 0%, rgba(4, 6, 14, 0.80) 100%);
+    }
+    #ending-overlay {
+      display: none;
+      background: rgba(4, 6, 14, 0.91);
+    }
+    .movie-kicker {
+      font-size: 13px;
+      letter-spacing: 3.5px;
+      text-transform: uppercase;
+      color: #7dd3fc;
+      margin-bottom: 10px;
+    }
+    .movie-title {
+      font-size: clamp(32px, 4.8vw, 66px);
+      font-weight: 900;
+      letter-spacing: 3px;
+      color: #ffffff;
+      text-shadow: 0 0 32px rgba(125, 211, 252, 0.65);
+      margin-bottom: 10px;
+    }
+    .movie-sub {
+      font-size: clamp(14px, 1.55vw, 17.5px);
+      color: #e2e8f0;
+      max-width: 640px;
+      margin-bottom: 28px;
+      line-height: 1.5;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.9);
+    }
+    .primary-btn {
+      background: linear-gradient(135deg, #0284c7, #38bdf8);
+      color: #030e1a;
+      font-weight: 800;
+      font-size: 16.5px;
+      letter-spacing: 1px;
+      padding: 14px 36px;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      box-shadow: 0 0 26px rgba(56, 189, 248, 0.55);
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .primary-btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 38px rgba(56, 189, 248, 0.85);
+    }
+    #credits-container {
+      width: 100%;
+      max-width: 700px;
+      height: 290px;
+      overflow: hidden;
+      position: relative;
+      margin-bottom: 22px;
+      mask-image: linear-gradient(to bottom, transparent, black 15%, black 85%, transparent);
+      -webkit-mask-image: linear-gradient(to bottom, transparent, black 15%, black 85%, transparent);
+    }
+    #credits-scroll {
+      position: absolute;
+      width: 100%;
+      top: 100%;
+      text-align: center;
+      line-height: 1.8;
+    }
+    .credit-role {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      color: #7dd3fc;
+      margin-top: 18px;
+    }
+    .credit-name {
+      font-size: 19px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    #version-toast {
+      position: absolute;
+      bottom: 10px;
+      right: 18px;
+      font-size: 11px;
+      color: rgba(148, 163, 184, 0.72);
+      z-index: 30;
+      pointer-events: none;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage-wrapper">
+    <canvas id="movie-canvas" width="1280" height="720"></canvas>
+    <div id="letterbox-top" class="letterbox"></div>
+    <div id="letterbox-bottom" class="letterbox"></div>
+
+    <div id="hud-top">
+      <div id="scene-indicator">OPENING TITLE</div>
+      <div id="hud-controls">
+        <span id="timer-display">00:00 / 04:20</span>
+        <button class="hud-btn" id="mute-btn" title="Toggle Audio">🔊 Audio On</button>
+        <button class="hud-btn" id="song-btn" title="Load your own soundtrack file">🎵 Load Song</button>
+        <input type="file" id="song-file" accept="audio/*" hidden />
+        <button class="hud-btn" id="restart-hud-btn" title="Restart Movie">↺ Restart</button>
+      </div>
+    </div>
+
+    <div id="subtitle-box">
+      <div id="speaker-label">NARRATOR</div>
+      <div id="dialogue-text"></div>
+    </div>
+
+    <div id="choice-overlay">
+      <div id="choice-prompt">Make Your Decision</div>
+      <div class="choice-cards" id="choice-cards"></div>
+    </div>
+
+    <div id="title-overlay">
+      <div class="movie-kicker">A Film by Stiben Lagos</div>
+      <h1 class="movie-title">ASTRA LESHI</h1>
+      <div class="movie-sub">
+        Armed with the Curved Blade of the Winds, a young warrior leaves his village to avenge his father—and uncover a shadow hidden close to home.
+      </div>
+      <button class="primary-btn" id="start-btn">▶ START MOVIE</button>
+    </div>
+
+    <div id="ending-overlay">
+      <div class="movie-kicker" id="ending-badge">ENDING REACHED</div>
+      <h2 class="movie-title" id="ending-title" style="font-size: clamp(24px, 3.5vw, 44px);">THE END</h2>
+      <div id="credits-container">
+        <div id="credits-scroll">
+          <div class="credit-role">Created, Written, Animated &amp; Directed By</div>
+          <div class="credit-name">Stiben Lagos</div>
+          <div class="credit-role">Main Cast</div>
+          <div class="credit-name">Astra Leshi — Wielder of the Curved Blade of the Winds</div>
+          <div class="credit-name">Lady Leshi — Astra's Mother</div>
+          <div class="credit-name">The Giant Samurai Skeleton — Guardian of the Ancient Gate</div>
+          <div class="credit-name">Lord Regent — Twin-Dagger Shadow Master of the Village</div>
+          <div class="credit-role">Signature Technique</div>
+          <div class="credit-name">Wind Blade — Horizontal Gale Severance</div>
+          <div class="credit-role">Weapon Design Inspiration</div>
+          <div class="credit-name">Curved Blade of the Winds (Deepwoken)</div>
+          <div class="credit-role">Engine &amp; Synthesizer</div>
+          <div class="credit-name">HTML5 Studio Anime Painterly Canvas &amp; Web Audio API</div>
+          <div class="credit-role" style="margin-top: 28px;">Thank You For Watching!</div>
+        </div>
+      </div>
+      <button class="primary-btn" id="replay-btn">↺ WATCH AGAIN &amp; EXPLORE OTHER ENDING</button>
+    </div>
+
+    <div id="version-toast">Build v5.0.0</div>
+  </div>
+
+  <audio id="bgm-song" loop preload="auto" src="audio/kyrie.mp3"></audio>
+  <script>
+    /* =========================================================================
+       1. CANVAS POLYFILLS & SAFE INITIALIZATION
+       ========================================================================= */
+    const APP_BUILD_VERSION = "5.0.0";
+
+    if (typeof CanvasRenderingContext2D !== "undefined" && !CanvasRenderingContext2D.prototype.roundRect) {
+      CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii) {
+        let r = typeof radii === "number" ? radii : (Array.isArray(radii) && radii.length > 0 ? radii[0] : 0);
+        r = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
+        this.moveTo(x + r, y);
+        this.arcTo(x + w, y, x + w, y + h, r);
+        this.arcTo(x + w, y + h, x, y + h, r);
+        this.arcTo(x, y + h, x, y, r);
+        this.arcTo(x, y, x + w, y, r);
+        this.closePath();
+        return this;
+      };
+    }
+
+    /* =========================================================================
+       2. WEB AUDIO API PROCEDURAL MUSIC & COMBAT SOUND EFFECTS ENGINE
+       ========================================================================= */
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.masterGain = null;
+        this.bgmInterval = null;
+        this.windNode = null;
+        this.windGain = null;
+        this.currentMood = "calm";
+        this.step = 0;
+      }
+
+      init() {
+        try {
+          if (this.ctx) {
+            if (this.ctx.state === "suspended") this.ctx.resume();
+            return;
+          }
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.muted ? 0 : 0.42;
+          this.masterGain.connect(this.ctx.destination);
+          this.setupAmbientWind();
+          this.startBGM();
+        } catch (err) {
+          // Continue visual playback safely
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        if (this.masterGain && this.ctx) {
+          this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.42, this.ctx.currentTime, 0.05);
+        }
+        return this.muted;
+      }
+
+      setupAmbientWind() {
+        if (!this.ctx) return;
+        const bufferSize = this.ctx.sampleRate * 2;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        this.windNode = this.ctx.createBufferSource();
+        this.windNode.buffer = buffer;
+        this.windNode.loop = true;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = 360;
+        filter.Q.value = 3.0;
+
+        this.windGain = this.ctx.createGain();
+        this.windGain.gain.value = 0.06;
+
+        this.windNode.connect(filter);
+        filter.connect(this.windGain);
+        this.windGain.connect(this.masterGain);
+        this.windNode.start();
+      }
+
+      setMood(mood) {
+        this.currentMood = mood;
+        if (!this.windGain || !this.ctx) return;
+        const targetWind = mood === "battle" ? 0.14 : mood === "mystic" ? 0.09 : 0.05;
+        this.windGain.gain.setTargetAtTime(targetWind, this.ctx.currentTime, 0.4);
+      }
+
+      startBGM() {
+        if (this.bgmInterval) clearInterval(this.bgmInterval);
+        const scales = {
+          calm: [220.0, 261.63, 293.66, 329.63, 392.0, 440.0, 523.25],
+          mystic: [196.0, 233.08, 261.63, 311.13, 349.23, 392.0, 466.16],
+          battle: [146.83, 164.81, 174.61, 220.0, 233.08, 293.66, 329.63],
+          tragic: [130.81, 155.56, 196.0, 207.65, 261.63, 311.13]
+        };
+        const patterns = {
+          calm: [0, 2, 4, 5, 4, 2, 1, 3],
+          mystic: [0, 3, 5, 6, 4, 2, 5, 1],
+          battle: [0, 0, 3, 4, 0, 5, 4, 2],
+          tragic: [5, 3, 2, 0, 4, 2, 1, 0]
+        };
+
+        this.bgmInterval = setInterval(() => {
+          if (!this.ctx || this.muted || window.songActive || this.ctx.state !== "running") return;
+          const mood = this.currentMood;
+          const scale = scales[mood] || scales.calm;
+          const pat = patterns[mood] || patterns.calm;
+          const noteFreq = scale[pat[this.step % pat.length]];
+          this.step++;
+
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = mood === "battle" ? "sawtooth" : "triangle";
+          osc.frequency.setValueAtTime(noteFreq, now);
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = "lowpass";
+          filter.frequency.value = mood === "battle" ? 980 : 720;
+
+          const dur = mood === "battle" ? 0.34 : 0.65;
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(mood === "battle" ? 0.085 : 0.065, now + 0.05);
+          gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        }, 420);
+      }
+
+      playSFX(type) {
+        if (!this.ctx || this.muted) return;
+        const now = this.ctx.currentTime;
+
+        if (type === "windSlash") {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(1120, now);
+          osc.frequency.exponentialRampToValueAtTime(175, now + 0.45);
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.5);
+
+          const chime = this.ctx.createOscillator();
+          const cGain = this.ctx.createGain();
+          chime.type = "triangle";
+          chime.frequency.setValueAtTime(1640, now);
+          chime.frequency.exponentialRampToValueAtTime(940, now + 0.35);
+          cGain.gain.setValueAtTime(0.16, now);
+          cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+          chime.connect(cGain);
+          cGain.connect(this.masterGain);
+          chime.start(now);
+          chime.stop(now + 0.38);
+        } else if (type === "swordClash") {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(1950, now);
+          osc.frequency.exponentialRampToValueAtTime(480, now + 0.32);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.36);
+
+          const ring = this.ctx.createOscillator();
+          const rGain = this.ctx.createGain();
+          ring.type = "sine";
+          ring.frequency.setValueAtTime(2840, now);
+          ring.frequency.exponentialRampToValueAtTime(1420, now + 0.38);
+          rGain.gain.setValueAtTime(0.18, now);
+          rGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+          ring.connect(rGain);
+          rGain.connect(this.masterGain);
+          ring.start(now);
+          ring.stop(now + 0.42);
+        } else if (type === "daggerSlash") {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(1480, now);
+          osc.frequency.exponentialRampToValueAtTime(320, now + 0.22);
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        } else if (type === "gateRumble") {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(64, now);
+          osc.frequency.linearRampToValueAtTime(38, now + 1.5);
+          gain.gain.setValueAtTime(0.24, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.55);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 1.6);
+        } else if (type === "lotusChime") {
+          [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, now + idx * 0.12);
+            gain.gain.setValueAtTime(0.13, now + idx * 0.12);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.6);
+            osc.connect(gain);
+            gain.connect(this.masterGain);
+            osc.start(now + idx * 0.12);
+            osc.stop(now + idx * 0.12 + 0.65);
+          });
+        } else if (type === "shadowBeam") {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(175, now);
+          osc.frequency.exponentialRampToValueAtTime(46, now + 0.95);
+          gain.gain.setValueAtTime(0.35, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.0);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 1.05);
+        } else if (type === "heavyImpact") {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "square";
+          osc.frequency.setValueAtTime(118, now);
+          osc.frequency.exponentialRampToValueAtTime(25, now + 0.42);
+          gain.gain.setValueAtTime(0.32, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(now);
+          osc.stop(now + 0.46);
+        }
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    /* =========================================================================
+       3. PARTICLE, SHOCKWAVE & AFTERIMAGE SYSTEM
+       ========================================================================= */
+    const canvas = document.getElementById("movie-canvas");
+    const ctx = canvas.getContext("2d");
+    const W = 1280;
+    const H = 720;
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = W * DPR; canvas.height = H * DPR;
+    ctx.scale(DPR, DPR); ctx.lineJoin = "round"; ctx.lineCap = "round";
+
+    /* ===== ANIMATION TOOLKIT: damping, splines, swing curves, trails, impacts ===== */
+    let frameDt = 0.016;
+    const cam = { z: 1, x: 0, y: 0, punch: 0, init: false };
+    const rigs = {}; const trails = [];
+    const clamp01 = v => Math.max(0, Math.min(1, v));
+    const damp = (c, t, l) => c + (t - c) * (1 - Math.exp(-l * frameDt));
+    const eio = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    const eout = t => 1 - Math.pow(1 - t, 3);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    function rig(id, targets, rate) {
+      const r = rigs[id] || (rigs[id] = {});
+      for (const k in targets) r[k] = damp(r[k] === undefined ? targets[k] : r[k], targets[k], rate);
+      return r;
+    }
+    // Catmull-Rom path through [t,x,y] keys: continuous velocity, no stop-and-go
+    function track(t, k) {
+      let i = 0; while (i < k.length - 2 && t >= k[i + 1][0]) i++;
+      const p0 = k[Math.max(0, i - 1)], p1 = k[i], p2 = k[i + 1], p3 = k[Math.min(k.length - 1, i + 2)];
+      const u = clamp01((t - p1[0]) / (p2[0] - p1[0])), u2 = u * u, u3 = u2 * u;
+      const cr = (a, b, c, d) => .5 * (2 * b + (-a + c) * u + (2 * a - 5 * b + 4 * c - d) * u2 + (-a + 3 * b - 3 * c + d) * u3);
+      return { x: cr(p0[1], p1[1], p2[1], p3[1]), y: Math.min(568, cr(p0[2], p1[2], p2[2], p3[2])) };
+    }
+    function strikes(t, list) {
+      for (let i = 0; i < list.length; i++) if (t >= list[i][0] && t < list[i][0] + list[i][1]) return { s: (t - list[i][0]) / list[i][1], i };
+      return { s: 0, i: -1 };
+    }
+    // anticipation -> explosive cut -> follow-through
+    function swingAng(s) {
+      if (s < .28) return lerp(.22, -1.8, eio(s / .28));
+      if (s < .55) return lerp(-1.8, 1.6, eout((s - .28) / .27));
+      return lerp(1.6, .22, eio((s - .55) / .45));
+    }
+    function skelAng(s) {
+      if (s < .3) return lerp(.32, 1.95, eio(s / .3));
+      if (s < .58) return lerp(1.95, -1.0, eout((s - .3) / .28));
+      return lerp(-1.0, .32, eio((s - .58) / .42));
+    }
+    function trailPush(x, y, bx, by) {
+      const l = trails[trails.length - 1];
+      trails.push({ x, y, bx, by, a: 0, brk: !l || l.a > .05 });
+      if (trails.length > 90) trails.shift();
+    }
+    function drawTrails(dt) {
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+      for (const p of trails) p.a += dt;
+      while (trails.length && trails[0].a > .3) trails.shift();
+      for (let i = 1; i < trails.length; i++) {
+        const p = trails[i], q = trails[i - 1]; if (p.brk) continue;
+        const k = 1 - p.a / .3;
+        ctx.globalAlpha = k * .7; ctx.fillStyle = "#7dd3fc";
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.lineTo(p.bx, p.by); ctx.lineTo(q.bx, q.by); ctx.closePath(); ctx.fill();
+        ctx.globalAlpha = k * .95; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.6 * DPR * k;
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+      }
+      if (state.speedFx > 0) {
+        state.speedFx -= dt; ctx.strokeStyle = "#fff"; ctx.globalAlpha = Math.max(0, state.speedFx / .22) * .4;
+        const cw = canvas.width, ch = canvas.height;
+        for (let i = 0; i < 30; i++) {
+          const a = i * 0.2094 + (i % 3) * .05, r0 = cw * (.3 + (i % 5) * .025);
+          ctx.lineWidth = (1 + i % 3) * DPR;
+          ctx.beginPath(); ctx.moveTo(cw / 2 + Math.cos(a) * r0, ch / 2 + Math.sin(a) * r0 * .6);
+          ctx.lineTo(cw / 2 + Math.cos(a) * cw, ch / 2 + Math.sin(a) * cw * .6); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    // One call = clash sparks + sfx + shake + flash + camera punch + hit-stop + speed lines
+    function impact(x, y, color, power, sfx) {
+      sound.playSFX(sfx || "swordClash");
+      state.shakeIntensity = 7 + power * 6; state.hitFlash = Math.min(.9, .3 + power * .25);
+      spawnSparks(x, y, Math.round(20 + power * 10), color);
+      cam.punch = .03 * power; state.hitStop = .05 * power; state.speedFx = .22;
+    }
+    const CF = .43; // fraction of a strike where the blade makes contact
+
+    const particles = [];
+    const shockwaves = [];
+
+    function spawnParticle(x, y, vx, vy, size, color, life, type = "dot") {
+      if (particles.length > 260) particles.shift();
+      particles.push({ x, y, vx, vy, size, color, life, maxLife: life, type });
+    }
+
+    function spawnSparks(x, y, count, color) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 150 + Math.random() * 420;
+        spawnParticle(x, y, Math.cos(ang) * spd, Math.sin(ang) * spd, 2.8, color, 0.35 + Math.random() * 0.25, "spark");
+      }
+      shockwaves.push({ x, y, r: 10, maxR: 145, color, life: 0.36, maxLife: 0.36 });
+    }
+
+    function updateAndDrawParticles(dt) {
+      drawTrails(dt);
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        if (sw.life <= 0) {
+          shockwaves.splice(i, 1);
+          continue;
+        }
+        const prog = 1 - sw.life / sw.maxLife;
+        const r = sw.r + (sw.maxR - sw.r) * prog;
+        ctx.save();
+        ctx.globalAlpha = (1 - prog) * 0.78;
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 4.5 * (1 - prog);
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.type === "spark") p.vy += 460 * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        const alpha = Math.max(0, p.life / p.maxLife);
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        if (p.type === "wind" || p.type === "spark") {
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.size;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.065, p.y - p.vy * 0.065);
+          ctx.stroke();
+        } else {
+          const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2.2);
+          glow.addColorStop(0, p.color);
+          glow.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    /* =========================================================================
+       4. STUDIO-QUALITY PAINTERLY ANIME CHARACTER RENDERERS (BUILD v5.0.0)
+          - Zero geometric primitives: continuous organic Bezier anatomy,
+            tapered dark-ink linework, multi-pass cel + soft shading,
+            jewel-like anime eyes with lower bounce-light crescent,
+            and flowing hair with anime 'angel-halo' specular highlights.
+       ========================================================================= */
+
+    // Helper: Organic Tapered Limb Segment (replaces rounded rectangles)
+    function drawOrganicLimbSegment(len, rStart, rMid, rEnd, fillStyle, strokeStyle, lineWidth = 1.2) {
+      ctx.fillStyle = fillStyle;
+      ctx.strokeStyle = strokeStyle;
+      ctx.lineWidth = lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(0, -rStart);
+      ctx.bezierCurveTo(len * 0.35, -rMid * 1.08, len * 0.72, -rMid * 0.92, len, -rEnd);
+      ctx.quadraticCurveTo(len + rEnd * 0.85, 0, len, rEnd);
+      ctx.bezierCurveTo(len * 0.72, rMid * 0.92, len * 0.35, rMid * 1.08, 0, rStart);
+      ctx.quadraticCurveTo(-rStart * 0.85, 0, 0, -rStart);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Shared Studio-Anime Portrait Renderer (ufotable / Makoto Shinkai / Kyoto Animation style)
+    function drawStudioAnimePortrait(headY, opts = {}) {
+      const {
+        eyeColor = "#0369a1",
+        eyeMid = "#38bdf8",
+        eyeHighlight = "#e0f2fe",
+        browType = "determined",
+        mouthType = "neutral",
+        injured = false,
+        gender = "male",
+        rimColor = "rgba(186, 230, 253, 0.7)"
+      } = opts;
+
+      const inkColor = "#24171a";
+
+      // 1. Organic Anatomical Neck & Trapezius Slope (curved Bezier contours, no rectangles)
+      const neckTopW = gender === "female" ? 4.2 : 5.2;
+      const neckBaseW = gender === "female" ? 6.2 : 7.8;
+      const neckGrad = ctx.createLinearGradient(-neckBaseW, headY + 10, neckBaseW + 2, headY + 26);
+      neckGrad.addColorStop(0, "#cf8f74");
+      neckGrad.addColorStop(0.55, "#f7cfb9");
+      neckGrad.addColorStop(1, "#bd7b60");
+
+      ctx.fillStyle = neckGrad;
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-neckTopW, headY + 9);
+      ctx.quadraticCurveTo(-neckTopW * 0.95, headY + 18, -neckBaseW - 3, headY + 25);
+      ctx.quadraticCurveTo(0, headY + 28, neckBaseW + 2, headY + 25);
+      ctx.quadraticCurveTo(neckTopW * 0.95, headY + 18, neckTopW, headY + 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Soft cel-shaded jaw shadow cast onto neck
+      ctx.fillStyle = "rgba(112, 52, 38, 0.46)";
+      ctx.beginPath();
+      ctx.moveTo(-neckTopW, headY + 9);
+      ctx.quadraticCurveTo(2, headY + 15, neckTopW, headY + 9);
+      ctx.quadraticCurveTo(2, headY + 20, -neckTopW, headY + 17);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sternocleidomastoid tendon & collarbone hollow linework
+      ctx.strokeStyle = "rgba(130, 68, 52, 0.45)";
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(-2.2, headY + 14);
+      ctx.quadraticCurveTo(0.8, headY + 19, 3.8, headY + 24);
+      ctx.stroke();
+
+      // 2. Continuous Organic Anime Cranium, Cheekbone & Tapered Chin Silhouette
+      const chinY = gender === "female" ? headY + 14.8 : headY + 16.4;
+      const skinGrad = ctx.createRadialGradient(4.5, headY - 2, 2, -2, headY + 2, 18);
+      skinGrad.addColorStop(0, "#fff4ed");
+      skinGrad.addColorStop(0.5, "#fbd6c1");
+      skinGrad.addColorStop(0.84, "#e6a589");
+      skinGrad.addColorStop(1, "#c57d62");
+
+      ctx.fillStyle = skinGrad;
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(-13.2, headY - 5);
+      ctx.bezierCurveTo(-14.2, headY + 3, -9.0, headY + 10.5, -2.5, headY + 13.8);
+      ctx.quadraticCurveTo(3.2, chinY, 8.8, headY + 11.4); // Delicate tapered chin
+      ctx.bezierCurveTo(12.2, headY + 8.8, 13.4, headY + 5.2, 12.8, headY + 1.8); // Soft cheek curve
+      ctx.bezierCurveTo(13.5, headY - 1.5, 13.2, headY - 5.5, 11.8, headY - 9.0); // Temple
+      ctx.bezierCurveTo(7.5, headY - 18.5, -8.5, headY - 18.5, -13.2, headY - 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Subsurface warm peach cheek & nose-bridge flush
+      const blushGrad = ctx.createRadialGradient(6.2, headY + 4.4, 0.4, 6.2, headY + 4.4, 5.5);
+      blushGrad.addColorStop(0, gender === "female" ? "rgba(244, 105, 105, 0.28)" : "rgba(224, 110, 92, 0.18)");
+      blushGrad.addColorStop(1, "rgba(224, 110, 92, 0)");
+      ctx.fillStyle = blushGrad;
+      ctx.beginPath();
+      ctx.arc(6.2, headY + 4.4, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Backlit Anime Rim Light along Face Contour
+      ctx.strokeStyle = rimColor;
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(11.6, headY - 7.5);
+      ctx.bezierCurveTo(13.0, headY - 1.5, 12.6, headY + 6.0, 8.6, headY + 11.0);
+      ctx.stroke();
+
+      // 3. Sculpted Anime Ear with Inner Helix & Tragus
+      ctx.save();
+      ctx.translate(-5.8, headY + 1.8);
+      ctx.fillStyle = "#f4c2a9";
+      ctx.strokeStyle = inkColor;
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(0.8, -4.4);
+      ctx.bezierCurveTo(-2.8, -4.8, -3.4, 3.8, 0.4, 4.6);
+      ctx.bezierCurveTo(2.4, 4.4, 2.6, -2.5, 0.8, -4.4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(122, 58, 44, 0.65)";
+      ctx.beginPath();
+      ctx.moveTo(0.2, -2.6);
+      ctx.bezierCurveTo(-1.4, -2.2, -1.4, 1.8, 0.2, 2.2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 4. Delicate Anime Nose Bridge, Soft Shadow Wedge & Specular Highlight
+      ctx.fillStyle = "rgba(164, 92, 72, 0.26)";
+      ctx.beginPath();
+      ctx.moveTo(8.4, headY - 1.2);
+      ctx.quadraticCurveTo(10.5, headY + 1.8, 11.5, headY + 4.3);
+      ctx.quadraticCurveTo(10.2, headY + 5.5, 8.5, headY + 5.3);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "#7c3f2e";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(9.5, headY - 0.5);
+      ctx.quadraticCurveTo(10.8, headY + 2.2, 11.3, headY + 4.1);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+      ctx.beginPath();
+      ctx.ellipse(10.4, headY + 2.3, 0.45, 1.3, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 5. Jewel-Like Modern Anime Eye (Upper Lash Taper, Iris Gradient, Pupil, Bounce-Light Crescent & Double Catchlights)
+      const ex = 6.5;
+      const ey = headY + 0.3;
+      const eyeW = gender === "female" ? 4.5 : 4.3;
+      const eyeH = gender === "female" ? 3.0 : 2.6;
+
+      // Almond Sclera Path (not a plain ellipse)
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW, ey - 0.3);
+      ctx.bezierCurveTo(ex - eyeW * 0.4, ey - eyeH * 1.15, ex + eyeW * 0.5, ey - eyeH * 1.1, ex + eyeW, ey - 0.2);
+      ctx.bezierCurveTo(ex + eyeW * 0.5, ey + eyeH * 0.95, ex - eyeW * 0.4, ey + eyeH * 1.0, ex - eyeW, ey - 0.3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Upper Lash Cast Shadow on Sclera
+      ctx.fillStyle = "rgba(71, 85, 105, 0.32)";
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW, ey - 0.3);
+      ctx.bezierCurveTo(ex - eyeW * 0.4, ey - eyeH * 1.15, ex + eyeW * 0.5, ey - eyeH * 1.1, ex + eyeW, ey - 0.2);
+      ctx.quadraticCurveTo(ex, ey - eyeH * 0.25, ex - eyeW, ey - 0.3);
+      ctx.closePath();
+      ctx.fill();
+
+      // Multi-Layered Anime Iris (Clipped to eye opening)
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW, ey - 0.3);
+      ctx.bezierCurveTo(ex - eyeW * 0.4, ey - eyeH * 1.15, ex + eyeW * 0.5, ey - eyeH * 1.1, ex + eyeW, ey - 0.2);
+      ctx.bezierCurveTo(ex + eyeW * 0.5, ey + eyeH * 0.95, ex - eyeW * 0.4, ey + eyeH * 1.0, ex - eyeW, ey - 0.3);
+      ctx.closePath();
+      ctx.clip();
+
+      const irisX = ex + 0.65;
+      const irisR = eyeH * 0.96;
+      const irisGrad = ctx.createLinearGradient(irisX, ey - irisR, irisX, ey + irisR);
+      irisGrad.addColorStop(0, "#090d16");
+      irisGrad.addColorStop(0.38, eyeColor);
+      irisGrad.addColorStop(0.76, eyeMid);
+      irisGrad.addColorStop(1, eyeHighlight);
+      ctx.fillStyle = irisGrad;
+      ctx.beginPath();
+      ctx.arc(irisX, ey + 0.15, irisR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Luminous Lower Iris Bounce-Light Crescent (signature modern anime eye detail)
+      ctx.strokeStyle = eyeHighlight;
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.arc(irisX, ey + 0.25, irisR * 0.72, 0.18 * Math.PI, 0.82 * Math.PI);
+      ctx.stroke();
+
+      // Deep Pupil
+      ctx.fillStyle = "#030712";
+      ctx.beginPath();
+      ctx.arc(irisX + 0.1, ey - 0.05, irisR * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Double Glossy Anime Specular Catchlights
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(irisX + 1.05, ey - 0.95, 0.98, 0, Math.PI * 2);
+      ctx.arc(irisX - 0.55, ey + 0.85, 0.48, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Double Eyelid Crease, Weighted Upper Eyelash & Subtle Lower Lash
+      ctx.strokeStyle = "rgba(92, 48, 36, 0.52)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW * 0.75, ey - eyeH - 1.0);
+      ctx.quadraticCurveTo(ex, ey - eyeH - 2.0, ex + eyeW * 0.8, ey - eyeH - 0.6);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = gender === "female" ? 2.0 : 1.8;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW, ey - 0.35);
+      ctx.bezierCurveTo(ex - eyeW * 0.4, ey - eyeH * 1.18, ex + eyeW * 0.5, ey - eyeH * 1.12, ex + eyeW + 0.7, ey - 0.35);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(92, 48, 36, 0.55)";
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(ex - eyeW * 0.55, ey + eyeH * 0.85);
+      ctx.quadraticCurveTo(ex + 0.4, ey + eyeH + 0.3, ex + eyeW * 0.65, ey + eyeH * 0.72);
+      ctx.stroke();
+
+      if (opts.blink > 0.05) {
+        const by = ey - eyeH + eyeH * 2.1 * opts.blink;
+        ctx.fillStyle = "#f6cdb6"; ctx.beginPath();
+        ctx.moveTo(ex - eyeW - .5, ey - eyeH - 1.5); ctx.lineTo(ex + eyeW + .8, ey - eyeH - 1.5);
+        ctx.lineTo(ex + eyeW + .8, by); ctx.quadraticCurveTo(ex, by + 1.2, ex - eyeW - .5, by); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = "#0f172a"; ctx.lineWidth = 1.9; ctx.beginPath();
+        ctx.moveTo(ex - eyeW, by); ctx.quadraticCurveTo(ex, by + 1.2, ex + eyeW + .7, by); ctx.stroke();
+      }
+      // Expressive Tapered Anime Eyebrow
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = gender === "female" ? 1.3 : 1.65;
+      ctx.beginPath();
+      if (browType === "worried") {
+        ctx.moveTo(1.6, headY - 6.8);
+        ctx.quadraticCurveTo(6.2, headY - 5.2, 11.0, headY - 3.6);
+      } else if (browType === "menacing") {
+        ctx.moveTo(1.8, headY - 3.2);
+        ctx.quadraticCurveTo(6.5, headY - 4.4, 11.4, headY - 6.4);
+      } else {
+        ctx.moveTo(1.6, headY - 4.8);
+        ctx.quadraticCurveTo(6.4, headY - 4.4, 11.2, headY - 3.3);
+      }
+      ctx.stroke();
+
+      // Expressive Anime Mouth & Lip Shading
+      ctx.strokeStyle = "#7c3226";
+      ctx.lineWidth = 1.25;
+      if (mouthType === "shout") {
+        ctx.fillStyle = "#6b141a";
+        ctx.beginPath();
+        ctx.moveTo(5.0, headY + 8.0);
+        ctx.quadraticCurveTo(8.0, headY + 7.2, 10.4, headY + 8.4);
+        ctx.quadraticCurveTo(9.4, headY + 11.2, 6.2, headY + 10.6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f8fafc";
+        ctx.beginPath();
+        ctx.moveTo(5.8, headY + 7.8);
+        ctx.lineTo(9.6, headY + 8.1);
+        ctx.lineTo(9.2, headY + 8.9);
+        ctx.lineTo(6.0, headY + 8.7);
+        ctx.closePath();
+        ctx.fill();
+      } else if (mouthType === "worried") {
+        ctx.beginPath();
+        ctx.moveTo(5.2, headY + 9.6);
+        ctx.quadraticCurveTo(7.8, headY + 8.3, 10.1, headY + 9.8);
+        ctx.stroke();
+      } else if (mouthType === "smile") {
+        ctx.beginPath();
+        ctx.moveTo(4.8, headY + 8.1);
+        ctx.quadraticCurveTo(7.6, headY + 10.6, 10.4, headY + 8.2);
+        ctx.stroke();
+      } else if (mouthType === "smirk") {
+        ctx.beginPath();
+        ctx.moveTo(4.8, headY + 8.9);
+        ctx.quadraticCurveTo(8.0, headY + 9.5, 10.5, headY + 7.3);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(5.0, headY + 8.7);
+        ctx.quadraticCurveTo(7.6, headY + 9.0, 9.8, headY + 8.5);
+        ctx.stroke();
+      }
+
+      // Lower lip soft shadow
+      ctx.strokeStyle = "rgba(138, 68, 52, 0.42)";
+      ctx.lineWidth = 0.95;
+      ctx.beginPath();
+      ctx.moveTo(6.1, headY + 10.6);
+      ctx.quadraticCurveTo(7.5, headY + 11.0, 8.8, headY + 10.5);
+      ctx.stroke();
+
+      if (injured) {
+        ctx.strokeStyle = "#991b1b";
+        ctx.lineWidth = 1.35;
+        ctx.beginPath();
+        ctx.moveTo(2.8, headY + 5.0);
+        ctx.quadraticCurveTo(5.8, headY + 6.0, 8.8, headY + 6.9);
+        ctx.moveTo(4.2, headY + 5.6);
+        ctx.quadraticCurveTo(4.0, headY + 7.4, 3.9, headY + 9.2);
+        ctx.stroke();
+      }
+    }
+
+    // Organic Tapered Tactical Leg & Sculpted Combat Boot (zero rectangles/circles)
+    function drawAnimeCombatLeg(hipX, hipY, hipAngle, kneeAngle, isBack) {
+      ctx.save();
+      ctx.translate(hipX, hipY);
+      ctx.rotate(hipAngle);
+
+      const baseTone = isBack ? "#060912" : "#0f172a";
+      const midTone = isBack ? "#0f172a" : "#1e293b";
+      const ink = "#030712";
+
+      // Tapered Thigh (quadriceps + hamstring curve)
+      const thighGrad = ctx.createLinearGradient(-7, 0, 7, 0);
+      thighGrad.addColorStop(0, baseTone);
+      thighGrad.addColorStop(0.55, midTone);
+      thighGrad.addColorStop(1, "#030712");
+      ctx.fillStyle = thighGrad;
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(-6.2, -1);
+      ctx.bezierCurveTo(-7.5, 11, -6.5, 23, -5.0, 32);
+      ctx.lineTo(5.0, 32);
+      ctx.bezierCurveTo(6.8, 22, 7.6, 10, 6.2, -1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Curved Tactical Thigh Strap
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-6.6, 13);
+      ctx.quadraticCurveTo(0, 15.2, 6.6, 13);
+      ctx.stroke();
+
+      // Knee & Tapered Calf/Boot
+      ctx.save();
+      ctx.translate(0, 31);
+      ctx.rotate(kneeAngle);
+
+      ctx.fillStyle = thighGrad;
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-5.0, 0);
+      ctx.bezierCurveTo(-6.4, 10, -5.4, 22, -4.4, 32);
+      ctx.lineTo(4.6, 32);
+      ctx.bezierCurveTo(5.8, 21, 6.2, 10, 5.0, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Ergonomic Curved Knee Plate
+      ctx.fillStyle = isBack ? "#1e293b" : "#334155";
+      ctx.strokeStyle = isBack ? "#475569" : "#38bdf8";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-5.2, -3.5);
+      ctx.quadraticCurveTo(0, -5.2, 5.5, -3.5);
+      ctx.quadraticCurveTo(6.8, 1.2, 5.2, 5.2);
+      ctx.quadraticCurveTo(0, 6.5, -5.2, 5.2);
+      ctx.quadraticCurveTo(-6.4, 1.2, -5.2, -3.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sculpted Tactical Combat Boot (curved instep, toe cap & heel)
+      ctx.fillStyle = "#090d16";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, 20);
+      ctx.quadraticCurveTo(0, 21.5, 5.0, 20);
+      ctx.quadraticCurveTo(5.6, 26, 11.2, 30.2);
+      ctx.quadraticCurveTo(12.2, 33.5, 9.8, 34.5);
+      ctx.lineTo(-5.6, 34.5);
+      ctx.quadraticCurveTo(-6.4, 31, -4.8, 20);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Boot Straps & Sole Line
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-5.0, 24.5);
+      ctx.quadraticCurveTo(0, 26, 5.5, 24.5);
+      ctx.moveTo(-5.4, 32.6);
+      ctx.lineTo(10.6, 32.6);
+      ctx.stroke();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // 1. ASTRA LESHI — Painterly Studio Anime Hero with Flowing Wind Cloak & Deepwoken Curved Blade
+    function drawAstra(x, y, scale = 1, opts = {}) {
+      const {
+        facing = 1,
+        time = 0,
+        swordDrawn = true,
+        windAura = false,
+        injured = false,
+        kneeling = false,
+        lying = false,
+        attackSwing = 0,
+        guardPose = false,
+        hugging = false,
+        walking = false,
+        dashing = false,
+        shouting = false
+      } = opts;
+
+      const rid = opts.rigId || "astra";
+      const R0 = rigs[rid] || (rigs[rid] = {});
+      if (!opts.ghost) { R0.vs = damp(R0.vs || 0, (x - (R0.px === undefined ? x : R0.px)) / Math.max(frameDt, .004), 12); R0.px = x; }
+      const spd = Math.abs(R0.vs || 0);
+      const run = clamp01((spd - 140) / 260);
+      const air = clamp01((568 - y) / 70);
+      const R = opts.ghost ? R0 : rig(rid, {
+        lean: dashing ? .34 : guardPose ? -.10 : walking ? .08 : kneeling ? .14 : run * .32 + air * .12,
+        bh: (dashing ? .42 : guardPose ? -.26 : 0) + air * .5, fh: (dashing ? -.45 : guardPose ? .28 : 0) - air * .6,
+        bk: (dashing ? .25 : guardPose ? .14 : 0) + air * .9, fk: (dashing ? .18 : guardPose ? .18 : 0) + air * 1.1,
+        stride: walking ? .65 : run * 1.25,
+        os: hugging ? -.58 : guardPose ? -.45 : (dashing || run > .4) ? .55 : -.15,
+        oe: hugging ? -.65 : guardPose ? -.75 : -.25
+      }, 10);
+      const swTarget = hugging ? -.54 : guardPose ? -.88 : attackSwing > 0 ? swingAng(attackSwing) : .22 + Math.sin(time * 3.2) * .04 - run * .5;
+      R.sw = damp(R.sw === undefined ? swTarget : R.sw, swTarget, attackSwing > 0 ? 34 : 9);
+      if (!opts.ghost && spd > 260 && !lying) {
+        const dir = Math.sign(R0.vs);
+        for (let g = 3; g >= 1; g--) {
+          ctx.save(); ctx.globalAlpha = .3 / g;
+          drawAstra(x - dir * g * Math.min(34, spd * .035), y, scale, { ...opts, ghost: true, windAura: false, shouting: false });
+          ctx.restore();
+        }
+      }
+
+      ctx.save();
+      ctx.translate(x, y);
+      if (lying) {
+        ctx.rotate(-Math.PI / 2);
+        ctx.translate(0, 22);
+      }
+      ctx.scale(scale * facing, scale);
+
+      const breathe = Math.sin(time * 3.4) * 1.8;
+      const bodyLean = R.lean;
+      const cloakWave = Math.sin(time * 6.0) * 10 + (windAura || dashing ? Math.sin(time * 17) * 14 : 0);
+      const yOffset = kneeling ? 34 : 0;
+
+      // Soft Ground Contact Ambient Shadow
+      if (!lying && !opts.ghost) {
+        const shGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 46);
+        shGrad.addColorStop(0, "rgba(0,0,0,0.65)");
+        shGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = shGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 46, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Swirling Translucent Wind Ribbons (ufotable Gale Effect)
+      if (windAura || dashing) {
+        ctx.save();
+        for (let i = 0; i < 3; i++) {
+          const r = 48 + i * 17;
+          const a0 = time * (6.2 + i * 1.5) + i * 2.1;
+          ctx.strokeStyle = i === 0 ? "rgba(224, 242, 254, 0.78)" : "rgba(56, 189, 248, 0.44)";
+          ctx.lineWidth = 2.6 - i * 0.5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(0, -84 + yOffset, r, a0, a0 + 1.65);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // --- ARTICULATED ORGANIC LEGS ---
+      if (kneeling) {
+        drawAnimeCombatLeg(-7, -65 + yOffset, 0.12, 1.35, true);
+        drawAnimeCombatLeg(6, -65 + yOffset, -0.78, 1.48, false);
+      } else {
+        const ph = Math.sin(time * 11) * R.stride;
+        const backHip = R.bh - ph * .5;
+        const backKnee = R.bk + Math.max(0, ph * .7);
+        const frontHip = R.fh + ph * .5;
+        const frontKnee = R.fk + Math.max(0, -ph * .7);
+
+        drawAnimeCombatLeg(-6, -65, backHip, backKnee, true);
+        drawAnimeCombatLeg(5, -65, frontHip, frontKnee, false);
+      }
+
+      // --- UPPER BODY ---
+      ctx.save();
+      ctx.translate(0, -65 + yOffset + breathe);
+      ctx.rotate(bodyLean);
+
+      // --- FLOWING MULTI-FOLD WHITE WIND CLOAK ---
+      const cloakGrad = ctx.createLinearGradient(-58, -62, 18, 56);
+      cloakGrad.addColorStop(0, injured ? "#cbd5e1" : "#ffffff");
+      cloakGrad.addColorStop(0.52, injured ? "#94a3b8" : "#e2e8f0");
+      cloakGrad.addColorStop(1, injured ? "#475569" : "#94a3b8");
+      ctx.fillStyle = cloakGrad;
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(-14, -60);
+      ctx.bezierCurveTo(-36 - cloakWave * 0.4, -36, -58 - cloakWave * 0.9, 10, -56 - cloakWave * 1.25, 56);
+      ctx.quadraticCurveTo(-44 - cloakWave * 1.1, 49, -32 - cloakWave * 0.98, 50);
+      ctx.quadraticCurveTo(-23 - cloakWave * 0.88, 58, -14 - cloakWave * 0.78, 57);
+      ctx.quadraticCurveTo(-5 - cloakWave * 0.68, 50, 4 - cloakWave * 0.58, 52);
+      ctx.quadraticCurveTo(11 - cloakWave * 0.5, 57, 18 - cloakWave * 0.42, 55);
+      ctx.bezierCurveTo(18 - cloakWave * 0.25, 16, 15, -28, 12, -58);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Soft Drapery Fold Shadows inside Cloak
+      ctx.strokeStyle = "rgba(71, 85, 105, 0.42)";
+      ctx.lineWidth = 2.1;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-13, -52);
+      ctx.bezierCurveTo(-26 - cloakWave * 0.35, -20, -38 - cloakWave * 0.7, 18, -32 - cloakWave * 0.98, 50);
+      ctx.moveTo(-6, -50);
+      ctx.bezierCurveTo(-14 - cloakWave * 0.28, -18, -18 - cloakWave * 0.55, 22, -14 - cloakWave * 0.78, 57);
+      ctx.moveTo(2, -48);
+      ctx.bezierCurveTo(-1 - cloakWave * 0.2, -16, -2 - cloakWave * 0.38, 20, 4 - cloakWave * 0.58, 52);
+      ctx.stroke();
+
+      // Luminous Cyan-Silver Wind Trim along Cloak Hem
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-54 - cloakWave * 1.2, 52);
+      ctx.quadraticCurveTo(-43 - cloakWave * 1.08, 45, -32 - cloakWave * 0.98, 46);
+      ctx.quadraticCurveTo(-23 - cloakWave * 0.88, 54, -14 - cloakWave * 0.78, 53);
+      ctx.quadraticCurveTo(-5 - cloakWave * 0.68, 46, 4 - cloakWave * 0.58, 48);
+      ctx.quadraticCurveTo(11 - cloakWave * 0.5, 53, 17 - cloakWave * 0.42, 51);
+      ctx.stroke();
+
+      // --- OFF-HAND ORGANIC ARM ---
+      ctx.save();
+      ctx.translate(10, -54);
+      const offShoulderAngle = R.os;
+      ctx.rotate(offShoulderAngle);
+      drawOrganicLimbSegment(21, 4.0, 3.6, 3.1, "#090d16", "#334155", 1.1);
+      ctx.save();
+      ctx.translate(21, 0);
+      ctx.rotate(R.oe);
+      drawOrganicLimbSegment(20, 3.2, 3.0, 2.4, "#0f172a", "#334155", 1.1);
+      // Gloved Hand Contour
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.ellipse(22, 0, 3.6, 2.5, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+
+      // --- ANATOMICAL TAPERED BLACK COMBAT TORSO (V-Taper Chest & Waist) ---
+      const torsoGrad = ctx.createLinearGradient(-15, -62, 15, 2);
+      torsoGrad.addColorStop(0, "#1e293b");
+      torsoGrad.addColorStop(0.5, "#0f172a");
+      torsoGrad.addColorStop(1, "#020617");
+      ctx.fillStyle = torsoGrad;
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.35;
+      ctx.beginPath();
+      ctx.moveTo(-14.5, -60);
+      ctx.bezierCurveTo(-15.5, -42, -12.0, -20, -11.0, 0);
+      ctx.quadraticCurveTo(0, 2.5, 11.0, 0);
+      ctx.bezierCurveTo(12.0, -20, 15.5, -42, 14.5, -60);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sculpted Curved Pectoral Armor Plates with Cyan Rim
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-12.5, -55);
+      ctx.quadraticCurveTo(-6.5, -56.5, -1.2, -54.5);
+      ctx.quadraticCurveTo(-1.5, -43, -3.0, -39);
+      ctx.quadraticCurveTo(-8.5, -38.5, -12.0, -41);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(1.2, -54.5);
+      ctx.quadraticCurveTo(6.5, -56.5, 12.5, -55);
+      ctx.quadraticCurveTo(12.0, -41, 3.0, -39);
+      ctx.quadraticCurveTo(1.5, -43, 1.2, -54.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Curved Abdominal Muscle Compression Lines
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.2;
+      for (let ay = -34; ay <= -16; ay += 6) {
+        ctx.beginPath();
+        ctx.moveTo(-8.8, ay);
+        ctx.quadraticCurveTo(0, ay + 1.8, 8.8, ay);
+        ctx.stroke();
+      }
+
+      // Contoured Tactical Utility Belt, Curved Pouches & Glowing Wind Buckle
+      ctx.fillStyle = "#090d16";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-12.2, -10.5);
+      ctx.quadraticCurveTo(0, -8.5, 12.2, -10.5);
+      ctx.lineTo(11.8, -3.2);
+      ctx.quadraticCurveTo(0, -1.2, -11.8, -3.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Curved Side Pouches
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.ellipse(-10.5, -6.5, 3.0, 4.6, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(10.5, -6.5, 3.0, 4.6, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Diamond Wind-Crest Buckle
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath();
+      ctx.moveTo(0, -9.8);
+      ctx.lineTo(3.8, -6.2);
+      ctx.lineTo(0, -2.6);
+      ctx.lineTo(-3.8, -6.2);
+      ctx.closePath();
+      ctx.fill();
+
+      // --- HIGH-COLLARED DRAPED WHITE SHOULDER MANTLE ---
+      const mantleGrad = ctx.createLinearGradient(-22, -65, 22, -38);
+      mantleGrad.addColorStop(0, "#ffffff");
+      mantleGrad.addColorStop(0.65, "#e2e8f0");
+      mantleGrad.addColorStop(1, "#94a3b8");
+      ctx.fillStyle = mantleGrad;
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(-20, -64);
+      ctx.quadraticCurveTo(0, -51, 20, -64);
+      ctx.bezierCurveTo(23, -55, 25, -47, 24, -42);
+      ctx.quadraticCurveTo(0, -30, -24, -42);
+      ctx.bezierCurveTo(-25, -47, -23, -55, -20, -64);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Mantle Fold Creases & Sapphire Wind Brooch
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.55)";
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(-11, -56);
+      ctx.quadraticCurveTo(-13, -48, -14, -40);
+      ctx.moveTo(11, -56);
+      ctx.quadraticCurveTo(13, -48, 14, -40);
+      ctx.stroke();
+
+      ctx.fillStyle = "#0f172a";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, -45, 3.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#e0f2fe";
+      ctx.beginPath();
+      ctx.arc(0, -45, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (injured) {
+        ctx.strokeStyle = "#b91c1c";
+        ctx.lineWidth = 2.1;
+        ctx.beginPath();
+        ctx.moveTo(-8, -36);
+        ctx.quadraticCurveTo(0, -30, 8, -23);
+        ctx.moveTo(5, -38);
+        ctx.quadraticCurveTo(0, -30, -6, -21);
+        ctx.stroke();
+      }
+
+      // --- STUDIO ANIME PORTRAIT & LAYERED SILVER-WHITE HAIR ---
+      const headY = -81;
+      ctx.save(); ctx.translate(0, headY + 16); ctx.scale(1.22, 1.22); ctx.translate(0, -(headY + 16));
+      drawStudioAnimePortrait(headY, {
+        blink: (time % 3.7) < .15 ? Math.sin((time % 3.7) / .15 * Math.PI) : 0,
+        eyeColor: "#0369a1",
+        eyeMid: "#0284c7",
+        eyeHighlight: "#bae6fd",
+        browType: "determined",
+        mouthType: shouting ? "shout" : hugging ? "smile" : "neutral",
+        injured,
+        gender: "male",
+        rimColor: "rgba(186, 230, 253, 0.7)"
+      });
+
+      // Back Layered Wind-Swept Hair Locks (curved Bezier strands)
+      const backHairGrad = ctx.createLinearGradient(-26, headY - 24, 0, headY + 4);
+      backHairGrad.addColorStop(0, "#cbd5e1");
+      backHairGrad.addColorStop(1, "#94a3b8");
+      ctx.fillStyle = backHairGrad;
+      ctx.beginPath();
+      ctx.moveTo(-12, headY - 2);
+      ctx.quadraticCurveTo(-20 - cloakWave * 0.1, headY - 4, -27 - cloakWave * 0.16, headY - 9);
+      ctx.quadraticCurveTo(-21, headY - 13, -16, headY - 16);
+      ctx.quadraticCurveTo(-20 - cloakWave * 0.1, headY - 21, -23 - cloakWave * 0.14, headY - 26);
+      ctx.quadraticCurveTo(-14, headY - 23, -6, headY - 20);
+      ctx.closePath();
+      ctx.fill();
+
+      // Main Sculpted Silver-White Hair Crown & Tapered Anime Bangs
+      const hairGrad = ctx.createLinearGradient(0, headY - 28, 0, headY + 4);
+      hairGrad.addColorStop(0, "#ffffff");
+      hairGrad.addColorStop(0.65, "#f1f5f9");
+      hairGrad.addColorStop(1, "#cbd5e1");
+      ctx.fillStyle = hairGrad;
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-14.2, headY - 1);
+      ctx.quadraticCurveTo(-19 - cloakWave * 0.08, headY - 7, -22.5 - cloakWave * 0.13, headY - 13);
+      ctx.quadraticCurveTo(-16, headY - 14.5, -10.5, headY - 15);
+      ctx.quadraticCurveTo(-12.5, headY - 22, -13, headY - 28);
+      ctx.quadraticCurveTo(-6, headY - 24, -1, headY - 19.5);
+      ctx.quadraticCurveTo(5, headY - 24.5, 10.5, headY - 27.5);
+      ctx.quadraticCurveTo(12.2, headY - 21, 13, headY - 15.5);
+      ctx.quadraticCurveTo(17.5, headY - 13, 21.5, headY - 9.5);
+      ctx.quadraticCurveTo(17.5, headY - 5, 13.2, headY - 1.5);
+      ctx.quadraticCurveTo(11.2, headY - 5.5, 9.0, headY - 8.2);
+      ctx.quadraticCurveTo(6.8, headY - 4.2, 4.2, headY - 1.0);
+      ctx.quadraticCurveTo(2.2, headY - 5.2, 0.2, headY - 8.8);
+      ctx.quadraticCurveTo(-2.2, headY - 4.8, -4.5, headY - 1.2);
+      ctx.quadraticCurveTo(-6.8, headY - 5.0, -8.8, headY - 8.0);
+      ctx.quadraticCurveTo(-11.5, headY - 4.5, -14.2, headY - 1);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Fine Hair Strand Ink Lines & Glossy Anime 'Angel-Halo' Highlight
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-3, headY - 18);
+      ctx.quadraticCurveTo(-4.0, headY - 10, -4.5, headY - 2.2);
+      ctx.moveTo(5, headY - 17);
+      ctx.quadraticCurveTo(4.8, headY - 9, 4.2, headY - 2.0);
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.96)";
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-8.5, headY - 14.5);
+      ctx.quadraticCurveTo(0, headY - 17.5, 8.5, headY - 13.5);
+      ctx.stroke();
+
+      ctx.restore();
+      // --- ARTICULATED SWORD ARM & DEEPWOKEN 'CURVED BLADE OF THE WINDS' ---
+      ctx.save();
+      ctx.translate(2, -51);
+      ctx.rotate(R.sw);
+
+      // Sculpted Curved Shoulder Pauldron
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(-5, -6);
+      ctx.bezierCurveTo(2, -8, 8, -4, 7.5, 3);
+      ctx.bezierCurveTo(5, 7.5, -3, 7.5, -6, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Organic Upper Arm + Elbow + Tapered Forearm Bracer
+      drawOrganicLimbSegment(15.5, 4.2, 3.8, 3.3, "#0f172a", "#334155", 1.1);
+
+      ctx.save();
+      ctx.translate(14.5, 0);
+      ctx.rotate(guardPose ? -0.35 : 0.12);
+      drawOrganicLimbSegment(15.5, 4.0, 3.8, 2.9, "#1e293b", "#38bdf8", 1.0);
+
+      // Articulated Gloved Hand & Curved Fingers gripping Hilt
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.ellipse(16.5, 0, 4.2, 3.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#64748b";
+      ctx.lineWidth = 0.85;
+      for (let f = -2.2; f <= 2.2; f += 1.45) {
+        ctx.beginPath();
+        ctx.arc(17.2, f, 1.3, -0.5, 1.8);
+        ctx.stroke();
+      }
+
+      if (swordDrawn && !hugging) {
+        // Tapered Wrapped Tsuka Hilt & Winged Pommel
+        ctx.fillStyle = "#090d16";
+        ctx.beginPath();
+        ctx.moveTo(10, -2.8);
+        ctx.lineTo(26, -2.4);
+        ctx.lineTo(26, 2.4);
+        ctx.lineTo(10, 2.8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.moveTo(14, -2.5);
+        ctx.lineTo(17, 2.5);
+        ctx.moveTo(19, -2.5);
+        ctx.lineTo(22, 2.5);
+        ctx.stroke();
+
+        // Ornate Winged Wind Crossguard
+        const guardGrad = ctx.createLinearGradient(24, -13, 32, 13);
+        guardGrad.addColorStop(0, "#e0f2fe");
+        guardGrad.addColorStop(0.5, "#38bdf8");
+        guardGrad.addColorStop(1, "#0284c7");
+        ctx.fillStyle = guardGrad;
+        ctx.strokeStyle = "#0f172a";
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.moveTo(25, -14);
+        ctx.quadraticCurveTo(33, -6, 33, -2);
+        ctx.lineTo(31, 14);
+        ctx.quadraticCurveTo(25, 6, 23, 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Deepwoken 'Curved Blade of the Winds' (Translucent Cyan-Silver Wind Saber)
+        const bladeGrad = ctx.createLinearGradient(29, 0, 134, -36);
+        bladeGrad.addColorStop(0, "#f8fafc");
+        bladeGrad.addColorStop(0.35, "#bae6fd");
+        bladeGrad.addColorStop(0.7, "#7dd3fc");
+        bladeGrad.addColorStop(1, "#ffffff");
+        ctx.fillStyle = bladeGrad;
+        ctx.strokeStyle = "#0369a1";
+        ctx.lineWidth = 1.05;
+        ctx.beginPath();
+        ctx.moveTo(29, -4.2);
+        ctx.bezierCurveTo(64, -7.0, 98, -17.0, 134, -36);
+        ctx.bezierCurveTo(100, -7.0, 66, 2.5, 29, 4.2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Razor Edge Specular Highlight & Swirling Gale Ribbons around Blade
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 1.65;
+        ctx.beginPath();
+        ctx.moveTo(33, -0.8);
+        ctx.bezierCurveTo(66, -3.5, 98, -13, 128, -32);
+        ctx.stroke();
+
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.72)";
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(42, 3);
+        ctx.quadraticCurveTo(72, -16, 102, -14);
+        ctx.stroke();
+
+        if (!opts.ghost && (attackSwing > .05 || run > .4)) {
+          const m = ctx.getTransform();
+          trailPush(m.a * 134 + m.c * -36 + m.e, m.b * 134 + m.d * -36 + m.f, m.a * 38 + m.e, m.b * 38 + m.f);
+        }
+        // Gale Slash Arc during Swing
+        if (attackSwing > 0.22 && attackSwing < 0.67) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.sin((attackSwing - .22) / .45 * Math.PI)) * 0.85;
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 11;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(16, 0, 115, -0.68, 0.16);
+          ctx.stroke();
+          ctx.strokeStyle = "#f0f9ff";
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(16, 0, 115, -0.62, 0.12);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      ctx.restore();
+      ctx.restore();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // 2. LADY LESHI (ASTRA'S MOTHER) — Graceful Silk Kimono/Gown & Flowing Silver Tresses
+    function drawMom(x, y, scale = 1, opts = {}) {
+      const { facing = -1, time = 0, fallen = false, hugging = false, worried = true } = opts;
+      ctx.save();
+      ctx.translate(x, y);
+      if (fallen) {
+        ctx.rotate(Math.PI / 2);
+        ctx.translate(0, -16);
+      }
+      ctx.scale(scale * facing, scale);
+
+      const breathe = Math.sin(time * 2.8) * 1.6;
+      const hairSway = Math.sin(time * 3.5) * 4;
+
+      if (!fallen) {
+        const shGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 36);
+        shGrad.addColorStop(0, "rgba(0,0,0,0.52)");
+        shGrad.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = shGrad;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 36, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Layered Crimson & Gold Silk Noble Kimono/Gown (curved Bezier drapery)
+      const gownGrad = ctx.createLinearGradient(-24, -118, 26, 0);
+      gownGrad.addColorStop(0, "#ef4444");
+      gownGrad.addColorStop(0.42, "#b91c1c");
+      gownGrad.addColorStop(0.82, "#7f1d1d");
+      gownGrad.addColorStop(1, "#450a0a");
+      ctx.fillStyle = gownGrad;
+      ctx.strokeStyle = "#3b0712";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-12.5, -116 + breathe);
+      ctx.bezierCurveTo(-15, -100 + breathe, -14.5, -86 + breathe, -12.5, -76 + breathe);
+      ctx.bezierCurveTo(-22, -52, -29, -24, -33, -2);
+      ctx.quadraticCurveTo(0, 2, 33, -2);
+      ctx.bezierCurveTo(29, -24, 22, -52, 12.5, -76 + breathe);
+      ctx.bezierCurveTo(14.5, -86 + breathe, 15, -100 + breathe, 12.5, -116 + breathe);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cream & Gold Silk Under-Skirt Panel
+      const panelGrad = ctx.createLinearGradient(0, -74, 0, -2);
+      panelGrad.addColorStop(0, "#fef3c7");
+      panelGrad.addColorStop(1, "#d97706");
+      ctx.fillStyle = panelGrad;
+      ctx.beginPath();
+      ctx.moveTo(-3.8, -74 + breathe);
+      ctx.quadraticCurveTo(-8, -38, -11.5, -2.5);
+      ctx.quadraticCurveTo(0, -1, 11.5, -2.5);
+      ctx.quadraticCurveTo(8, -38, 3.8, -74 + breathe);
+      ctx.closePath();
+      ctx.fill();
+
+      // Painterly Silk Pleat Shadows
+      ctx.strokeStyle = "rgba(69, 10, 10, 0.52)";
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(-9, -74 + breathe);
+      ctx.bezierCurveTo(-14, -48, -19, -24, -22, -3);
+      ctx.moveTo(9, -74 + breathe);
+      ctx.bezierCurveTo(14, -48, 19, -24, 22, -3);
+      ctx.stroke();
+
+      // Gold Brocade Hem & Contoured Silk Obi Sash
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(-31, -5.5);
+      ctx.quadraticCurveTo(0, -3.5, 31, -5.5);
+      ctx.stroke();
+
+      const sashGrad = ctx.createLinearGradient(-14, -82, 14, -72);
+      sashGrad.addColorStop(0, "#f59e0b");
+      sashGrad.addColorStop(0.5, "#fef08a");
+      sashGrad.addColorStop(1, "#b45309");
+      ctx.fillStyle = sashGrad;
+      ctx.strokeStyle = "#78350f";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-13.5, -82 + breathe);
+      ctx.quadraticCurveTo(0, -80 + breathe, 13.5, -82 + breathe);
+      ctx.lineTo(14.0, -73 + breathe);
+      ctx.quadraticCurveTo(0, -71 + breathe, -14.0, -73 + breathe);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Delicate White Lace Collar & Gold Embroidery
+      ctx.fillStyle = "#fffbeb";
+      ctx.strokeStyle = "#d97706";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(-13, -116 + breathe);
+      ctx.quadraticCurveTo(0, -104 + breathe, 13, -116 + breathe);
+      ctx.lineTo(10, -108 + breathe);
+      ctx.quadraticCurveTo(0, -98 + breathe, -10, -108 + breathe);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Studio Anime Portrait
+      const headY = -135 + breathe;
+      drawStudioAnimePortrait(headY, {
+        eyeColor: "#0369a1",
+        eyeMid: "#38bdf8",
+        eyeHighlight: "#e0f2fe",
+        browType: worried && !fallen ? "worried" : "determined",
+        mouthType: hugging ? "smile" : worried && !fallen ? "worried" : "neutral",
+        injured: false,
+        gender: "female",
+        rimColor: "rgba(254, 243, 199, 0.65)"
+      });
+
+      // Flowing Silver-White Tresses (curved Bezier hair locks)
+      const hairGrad = ctx.createLinearGradient(-18, headY - 18, 14, headY + 52);
+      hairGrad.addColorStop(0, "#ffffff");
+      hairGrad.addColorStop(0.55, "#f1f5f9");
+      hairGrad.addColorStop(1, "#cbd5e1");
+      ctx.fillStyle = hairGrad;
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-14.5, headY - 2);
+      ctx.bezierCurveTo(-15, headY - 18, 12, headY - 20, 14.2, headY - 5);
+      ctx.bezierCurveTo(16, headY + 14, 15 - hairSway * 0.3, headY + 34, 12 - hairSway * 0.4, headY + 47);
+      ctx.quadraticCurveTo(-4 - hairSway * 0.6, headY + 54, -20 - hairSway * 0.75, headY + 51);
+      ctx.bezierCurveTo(-19, headY + 30, -17, headY + 12, -14.5, headY - 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Delicate Face-Framing Side Lock, Soft Bangs & Gold Hairpin (Kanzashi)
+      ctx.fillStyle = hairGrad;
+      ctx.beginPath();
+      ctx.moveTo(11, headY - 8);
+      ctx.quadraticCurveTo(4, headY - 14, -2, headY - 7);
+      ctx.quadraticCurveTo(2, headY + 6, -3, headY + 25);
+      ctx.quadraticCurveTo(-8.5, headY + 10, -8.5, headY - 10);
+      ctx.quadraticCurveTo(0, headY - 19, 12, headY - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Gold & Crimson Hairpin
+      ctx.fillStyle = "#facc15";
+      ctx.strokeStyle = "#991b1b";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.arc(-6.5, headY - 9.5, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-7, headY - 12);
+      ctx.quadraticCurveTo(1, headY - 14.5, 8, headY - 10.5);
+      ctx.stroke();
+
+      // Flowing Crimson Kimono Sleeve & Graceful Hand
+      ctx.save();
+      ctx.translate(1, -106 + breathe);
+      ctx.rotate(hugging ? -0.48 : worried ? 0.52 : 0.25);
+
+      const sleeveGrad = ctx.createLinearGradient(0, -5, 22, 8);
+      sleeveGrad.addColorStop(0, "#dc2626");
+      sleeveGrad.addColorStop(1, "#7f1d1d");
+      ctx.fillStyle = sleeveGrad;
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-3, -4);
+      ctx.quadraticCurveTo(10, -5.5, 21, -4.5);
+      ctx.lineTo(22, 6.5);
+      ctx.bezierCurveTo(14, 15, 3, 14, -3, 4.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#fad4be";
+      ctx.strokeStyle = "#7c3f2e";
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.ellipse(24.5, 0.8, 3.8, 2.3, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    // 3. THE GIANT SAMURAI SKELETON — Sculpted Weathered Bone Anatomy,
+    //    Battle-Scarred Lacquered O-yoroi Samurai Armor & Colossal Curved Katana
+    function drawGiantSkeleton(x, y, scale = 1, opts = {}) {
+      const {
+        time = 0,
+        chained = true,
+        allied = false,
+        splitProgress = 0,
+        katanaSwing = 0,
+        guardKatana = false,
+        lungeOffset = 0,
+        takingBeam = false
+      } = opts;
+
+      ctx.save();
+      ctx.translate(x + lungeOffset, y);
+      ctx.scale(scale, scale);
+
+      const hover = Math.sin(time * 2.5) * 4;
+      const armorTrim = allied ? "#38bdf8" : "#eab308";
+      const soulColor = allied ? "#38bdf8" : "#c084fc";
+
+      // Ground Ambient Shadow
+      const shGrad = ctx.createRadialGradient(0, 0, 10, 0, 0, 104);
+      shGrad.addColorStop(0, "rgba(0,0,0,0.74)");
+      shGrad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 104, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // --- LOWER HALF (Anatomical Femurs, Tibias, Suneate Greaves & Kusazuri Tassets) ---
+      ctx.save();
+      const boneGrad = ctx.createLinearGradient(-52, -145, 52, 0);
+      boneGrad.addColorStop(0, "#f8fafc");
+      boneGrad.addColorStop(0.5, "#cbd5e1");
+      boneGrad.addColorStop(1, "#64748b");
+
+      [-32, 32].forEach(lx => {
+        ctx.save();
+        ctx.translate(lx, -124);
+        ctx.rotate(Math.PI / 2);
+        drawOrganicLimbSegment(54, 11, 8.5, 11.5, boneGrad, "#1e293b", 2.4);
+        ctx.translate(56, 0);
+        drawOrganicLimbSegment(62, 10.5, 7.5, 10.0, boneGrad, "#1e293b", 2.4);
+        ctx.restore();
+      });
+
+      // Anatomical Pelvis Iliac Crest Bowl
+      ctx.fillStyle = boneGrad;
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-46, -138);
+      ctx.quadraticCurveTo(0, -130, 46, -138);
+      ctx.bezierCurveTo(48, -120, 32, -108, 16, -112);
+      ctx.quadraticCurveTo(0, -104, -16, -112);
+      ctx.bezierCurveTo(-32, -108, -48, -120, -46, -138);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Curved Iron Samurai Suneate Shin Guards
+      [-47, 17].forEach(sx => {
+        const suneGrad = ctx.createLinearGradient(sx, -76, sx + 30, -18);
+        suneGrad.addColorStop(0, "#334155");
+        suneGrad.addColorStop(0.5, "#0f172a");
+        suneGrad.addColorStop(1, "#1e293b");
+        ctx.fillStyle = suneGrad;
+        ctx.strokeStyle = armorTrim;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx + 2, -76);
+        ctx.quadraticCurveTo(sx + 15, -79, sx + 28, -76);
+        ctx.bezierCurveTo(sx + 32, -56, sx + 30, -34, sx + 26, -20);
+        ctx.quadraticCurveTo(sx + 15, -17, sx + 4, -20);
+        ctx.bezierCurveTo(sx, -34, sx - 2, -56, sx + 2, -76);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // Flared Curved Samurai Kusazuri Waist Tassets
+      const tassetGrad = ctx.createLinearGradient(0, -144, 0, -90);
+      tassetGrad.addColorStop(0, "#7f1d1d");
+      tassetGrad.addColorStop(0.5, "#0f172a");
+      tassetGrad.addColorStop(1, "#450a0a");
+      [-52, -16, 20].forEach(tx => {
+        ctx.fillStyle = tassetGrad;
+        ctx.strokeStyle = armorTrim;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tx + 3, -140);
+        ctx.lineTo(tx + 29, -140);
+        ctx.lineTo(tx + 33, -92);
+        ctx.quadraticCurveTo(tx + 16, -88, tx - 1, -92);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(tx + 2, -124);
+        ctx.lineTo(tx + 30, -124);
+        ctx.moveTo(tx + 1, -108);
+        ctx.lineTo(tx + 31, -108);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // --- UPPER HALF ---
+      ctx.save();
+      if (splitProgress > 0) {
+        ctx.translate(splitProgress * 78, splitProgress * 52);
+        ctx.rotate(splitProgress * 0.38);
+        ctx.globalAlpha = Math.max(0, 1 - splitProgress * 0.72);
+      }
+
+      // Articulated Lumbar Spine Vertebrae
+      ctx.fillStyle = "#cbd5e1";
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 2.0;
+      for (let vy = -256; vy <= -136; vy += 15) {
+        ctx.beginPath();
+        ctx.moveTo(-14, vy + hover);
+        ctx.quadraticCurveTo(0, vy - 2 + hover, 14, vy + hover);
+        ctx.lineTo(12, vy + 11 + hover);
+        ctx.quadraticCurveTo(0, vy + 13 + hover, -12, vy + 11 + hover);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Battle-Scarred Lacquered O-yoroi Samurai Cuirass (curved breastplate contours)
+      const armorGrad = ctx.createLinearGradient(-64, -252 + hover, 64, -142 + hover);
+      armorGrad.addColorStop(0, "#1e293b");
+      armorGrad.addColorStop(0.32, "#7f1d1d");
+      armorGrad.addColorStop(0.68, "#090d16");
+      armorGrad.addColorStop(1, "#450a0a");
+      ctx.fillStyle = armorGrad;
+      ctx.strokeStyle = armorTrim;
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-60, -248 + hover);
+      ctx.quadraticCurveTo(0, -236 + hover, 60, -248 + hover);
+      ctx.bezierCurveTo(64, -212 + hover, 56, -172 + hover, 48, -142 + hover);
+      ctx.quadraticCurveTo(0, -135 + hover, -48, -142 + hover);
+      ctx.bezierCurveTo(-56, -172 + hover, -64, -212 + hover, -60, -248 + hover);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Horizontal Odoshi Lacing & Battle-Worn Katana Scar
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+      ctx.lineWidth = 1.9;
+      for (let py = -226; py <= -162; py += 21) {
+        ctx.beginPath();
+        ctx.moveTo(-53, py + hover);
+        ctx.quadraticCurveTo(0, py + 5 + hover, 53, py + hover);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-36, -236 + hover);
+      ctx.quadraticCurveTo(-4, -204 + hover, 30, -170 + hover);
+      ctx.stroke();
+
+      // Glowing Soul-Fire Core
+      const coreGlow = ctx.createRadialGradient(0, -198 + hover, 2, 0, -198 + hover, 40);
+      coreGlow.addColorStop(0, "#ffffff");
+      coreGlow.addColorStop(0.42, soulColor);
+      coreGlow.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = coreGlow;
+      ctx.beginPath();
+      ctx.arc(0, -198 + hover, 40, 0, Math.PI * 2);
+      ctx.fill();
+
+      // --- RIGHT SKELETAL ARM & LAYERED SODE PAULDRON ---
+      ctx.save();
+      ctx.translate(72, -236 + hover);
+      ctx.rotate(rig("skS", { a: katanaSwing > 0 ? -0.35 : 0.15 }, 9).a);
+      ctx.save();
+      ctx.rotate(Math.PI / 2);
+      drawOrganicLimbSegment(62, 11, 8.5, 11.5, "#e2e8f0", "#1e293b", 2.6);
+      ctx.translate(62, 0);
+      drawOrganicLimbSegment(60, 10, 8.0, 9.5, "#cbd5e1", "#1e293b", 2.4);
+      ctx.restore();
+      drawSamuraiSode(0, -4, 1, armorTrim);
+      ctx.restore();
+
+      // --- LEFT SKELETAL ARM & COLOSSAL CURVED KATANA ---
+      ctx.save();
+      ctx.translate(-72, -236 + hover);
+      if (guardKatana) {
+        ctx.rotate(0.55);
+      } else if (katanaSwing > 0) {
+        ctx.rotate(skelAng(katanaSwing));
+      } else {
+        ctx.rotate(0.32 + Math.sin(time * 2.6) * 0.05);
+      }
+
+      ctx.save();
+      ctx.rotate(Math.PI / 2);
+      drawOrganicLimbSegment(64, 11.5, 8.5, 12.0, "#e2e8f0", "#1e293b", 2.6);
+      ctx.translate(64, 0);
+      drawOrganicLimbSegment(62, 10.5, 8.5, 10.0, "#cbd5e1", "#1e293b", 2.5);
+      ctx.restore();
+
+      // Articulated Skeletal Phalanges gripping Katana Hilt
+      ctx.fillStyle = "#f8fafc";
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 1.7;
+      for (let f = -8; f <= 8; f += 5.5) {
+        ctx.beginPath();
+        ctx.ellipse(0, 116 + f * 0.4, 10, 2.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      drawSamuraiSode(0, -4, -1, armorTrim);
+
+      // Colossal Ancient Katana (Sweeping Curved Shinogi-Zukuri Blade)
+      ctx.save();
+      ctx.translate(0, 116);
+      ctx.rotate(guardKatana ? -0.95 : -0.38);
+
+      // Tsuka Hilt with Diamond Ito Wrap
+      ctx.fillStyle = "#1e1b4b";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-36, -6.5);
+      ctx.lineTo(20, -6.0);
+      ctx.lineTo(20, 6.0);
+      ctx.lineTo(-36, 6.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = armorTrim;
+      ctx.lineWidth = 1.6;
+      for (let wx = -30; wx <= 10; wx += 8) {
+        ctx.beginPath();
+        ctx.moveTo(wx, -6);
+        ctx.lineTo(wx + 6, 6);
+        ctx.moveTo(wx + 6, -6);
+        ctx.lineTo(wx, 6);
+        ctx.stroke();
+      }
+
+      // Engraved Gold Tsuba
+      ctx.fillStyle = "#eab308";
+      ctx.strokeStyle = "#713f12";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.ellipse(21, 0, 6.5, 21, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Giant Curved Tempered Steel Katana Blade
+      const katanaGrad = ctx.createLinearGradient(25, 0, -252, -47);
+      katanaGrad.addColorStop(0, "#ffffff");
+      katanaGrad.addColorStop(0.45, "#cbd5e1");
+      katanaGrad.addColorStop(0.85, "#94a3b8");
+      katanaGrad.addColorStop(1, "#f8fafc");
+      ctx.fillStyle = katanaGrad;
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(25, -8.5);
+      ctx.bezierCurveTo(-68, -12, -162, -26, -252, -47);
+      ctx.lineTo(-230, -22);
+      ctx.bezierCurveTo(-150, -4, -62, 4.5, 25, 8.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Bo-Hi Fuller Groove & Hamon Temper Wave
+      ctx.strokeStyle = "rgba(30, 41, 59, 0.55)";
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(18, -3);
+      ctx.bezierCurveTo(-68, -6, -155, -18, -226, -34);
+      ctx.stroke();
+
+      ctx.strokeStyle = allied ? "#38bdf8" : "#c084fc";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(20, 2.5);
+      ctx.bezierCurveTo(-66, 0.5, -150, -9, -225, -23.5);
+      ctx.stroke();
+
+      if (katanaSwing > 0.2) {
+        ctx.save();
+        ctx.globalAlpha = Math.sin(katanaSwing * Math.PI) * 0.74;
+        ctx.strokeStyle = allied ? "#38bdf8" : "#a855f7";
+        ctx.lineWidth = 15;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(20, 0, 228, Math.PI - 0.52, Math.PI + 0.68);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.restore();
+
+      // --- ANATOMICALLY SCULPTED SKULL & SAMURAI KABUTO HELMET ---
+      const skullY = -288 + hover;
+
+      // Sculpted Cranium, Zygomatic Cheekbones & Mandible (continuous Bezier bone contour)
+      const skullGrad = ctx.createRadialGradient(-8, skullY - 10, 6, 0, skullY, 42);
+      skullGrad.addColorStop(0, "#ffffff");
+      skullGrad.addColorStop(0.68, "#e2e8f0");
+      skullGrad.addColorStop(1, "#94a3b8");
+      ctx.fillStyle = skullGrad;
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.moveTo(-36, skullY - 6);
+      ctx.bezierCurveTo(-38, skullY - 36, 38, skullY - 36, 36, skullY - 6);
+      ctx.bezierCurveTo(38, skullY + 8, 32, skullY + 18, 25, skullY + 22);
+      ctx.lineTo(22, skullY + 40);
+      ctx.quadraticCurveTo(0, skullY + 45, -22, skullY + 40);
+      ctx.lineTo(-25, skullY + 22);
+      ctx.bezierCurveTo(-32, skullY + 18, -38, skullY + 8, -36, skullY - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Cranial Fracture & Suture Linework
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-18, skullY - 16);
+      ctx.lineTo(-10, skullY - 8);
+      ctx.lineTo(-14, skullY - 2);
+      ctx.stroke();
+
+      // Piriform Nasal Cavity
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.moveTo(0, skullY + 4);
+      ctx.quadraticCurveTo(-5.5, skullY + 12, -5.0, skullY + 17);
+      ctx.lineTo(0, skullY + 15);
+      ctx.lineTo(5.0, skullY + 17);
+      ctx.quadraticCurveTo(5.5, skullY + 12, 0, skullY + 4);
+      ctx.closePath();
+      ctx.fill();
+
+      // Sculpted Maxilla & Mandible Teeth
+      ctx.fillStyle = "#f8fafc";
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-16, skullY + 22);
+      ctx.quadraticCurveTo(0, skullY + 20, 16, skullY + 22);
+      ctx.lineTo(15, skullY + 35);
+      ctx.quadraticCurveTo(0, skullY + 37, -15, skullY + 35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-15, skullY + 28.5);
+      ctx.quadraticCurveTo(0, skullY + 27, 15, skullY + 28.5);
+      for (let tx = -11; tx <= 11; tx += 5.5) {
+        ctx.moveTo(tx, skullY + 21);
+        ctx.lineTo(tx, skullY + 35);
+      }
+      ctx.stroke();
+
+      // Recessed Angry Orbital Eye Sockets with Glowing Soul-Fire
+      ctx.fillStyle = "#05070e";
+      ctx.beginPath();
+      ctx.ellipse(-14.5, skullY - 2, 10.5, 8.2, -0.15, 0, Math.PI * 2);
+      ctx.ellipse(14.5, skullY - 2, 10.5, 8.2, 0.15, 0, Math.PI * 2);
+      ctx.fill();
+
+      [-14.5, 14.5].forEach(ox => {
+        const eyeFlame = ctx.createRadialGradient(ox, skullY - 2, 1, ox, skullY - 2, 9);
+        eyeFlame.addColorStop(0, "#ffffff");
+        eyeFlame.addColorStop(0.45, soulColor);
+        eyeFlame.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = eyeFlame;
+        ctx.beginPath();
+        ctx.arc(ox, skullY - 2, 9, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Flared Samurai Kabuto Helmet & Multi-Tiered Shikoro Neck Plates
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = armorTrim;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-36, skullY - 10);
+      ctx.bezierCurveTo(-44, skullY + 2, -52, skullY + 14, -56, skullY + 23);
+      ctx.quadraticCurveTo(0, skullY + 18, 56, skullY + 23);
+      ctx.bezierCurveTo(52, skullY + 14, 44, skullY + 2, 36, skullY - 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Kabuto Bowl Dome
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.moveTo(-42, skullY - 12);
+      ctx.bezierCurveTo(-44, skullY - 54, 44, skullY - 54, 42, skullY - 12);
+      ctx.quadraticCurveTo(0, skullY - 16, -42, skullY - 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sweeping Gold Kuwagata Crescent Horns & Sun Crest
+      const goldGrad = ctx.createLinearGradient(-44, skullY - 82, 44, skullY - 28);
+      goldGrad.addColorStop(0, "#fef08a");
+      goldGrad.addColorStop(0.5, "#eab308");
+      goldGrad.addColorStop(1, "#a16207");
+      ctx.fillStyle = goldGrad;
+      ctx.strokeStyle = "#713f12";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, skullY - 27);
+      ctx.bezierCurveTo(-28, skullY - 30, -50, skullY - 52, -44, skullY - 84);
+      ctx.bezierCurveTo(-32, skullY - 58, -16, skullY - 44, 0, skullY - 40);
+      ctx.bezierCurveTo(16, skullY - 44, 32, skullY - 58, 44, skullY - 84);
+      ctx.bezierCurveTo(50, skullY - 52, 28, skullY - 30, 0, skullY - 27);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, skullY - 34, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Violet Soul Link Chains
+      if (chained) {
+        ctx.strokeStyle = "#a855f7";
+        ctx.lineWidth = 4.5;
+        ctx.setLineDash([12, 6]);
+        ctx.beginPath();
+        ctx.moveTo(-104, -268);
+        ctx.quadraticCurveTo(0, -180, 104, -248);
+        ctx.moveTo(-90, -145);
+        ctx.lineTo(94, -212);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      ctx.restore();
+
+      if (splitProgress > 0 && splitProgress < 0.85) {
+        ctx.strokeStyle = "#e0f2fe";
+        ctx.lineWidth = 7 * (1 - splitProgress);
+        ctx.beginPath();
+        ctx.moveTo(-155, -142);
+        ctx.lineTo(155, -142);
+        ctx.stroke();
+      }
+
+      if (takingBeam) {
+        ctx.fillStyle = "rgba(168, 85, 247, 0.55)";
+        ctx.beginPath();
+        ctx.arc(0, -245, 86, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawSamuraiSode(x, y, side, trimColor) {
+      ctx.save();
+      ctx.translate(x, y);
+      for (let i = 0; i < 4; i++) {
+        ctx.fillStyle = i % 2 === 0 ? "#7f1d1d" : "#0f172a";
+        ctx.strokeStyle = trimColor;
+        ctx.lineWidth = 1.9;
+        const sx = side === -1 ? -27 : -11;
+        const sy = i * 10.5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(sx + 19, sy - 2, sx + 38, sy);
+        ctx.lineTo(sx + 39, sy + 11);
+        ctx.quadraticCurveTo(sx + 19, sy + 9, sx - 1, sy + 11);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 4. LORD REGENT — Aristocratic Anime Villain, Flowing Silver-White Tresses,
+    //    Royal-Violet & Obsidian High-Collar Coat & Dual Serrated Obsidian Shadow Daggers
+    function drawLordRegent(x, y, scale = 1, opts = {}) {
+      const {
+        facing = -1,
+        time = 0,
+        splitProgress = 0,
+        casting = false,
+        daggerFlurry = 0,
+        dashing = false
+      } = opts;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(scale * facing, scale);
+
+      const hover = Math.sin(time * 3.2) * 2.4;
+      const hairFlow = Math.sin(time * 4.5) * 6;
+      const bodyLean = rig("regent", { l: dashing ? 0.30 : daggerFlurry > 0 ? 0.14 : 0 }, 8).l;
+
+      const shGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, 48);
+      shGrad.addColorStop(0, "rgba(107, 33, 168, 0.82)");
+      shGrad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = shGrad;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 48, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Flowing Royal-Violet & Obsidian Coat Tails (curved drapery silhouette)
+      const lowerGrad = ctx.createLinearGradient(-22, -68, 22, 0);
+      lowerGrad.addColorStop(0, "#2e1065");
+      lowerGrad.addColorStop(0.5, "#09090b");
+      lowerGrad.addColorStop(1, "#3b0764");
+      ctx.fillStyle = lowerGrad;
+      ctx.strokeStyle = "#9333ea";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-16, -68);
+      ctx.bezierCurveTo(-22, -46, -26, -22, -29 - hairFlow * 0.4, 0);
+      ctx.quadraticCurveTo(-14, -3, 0, 0);
+      ctx.quadraticCurveTo(14, -3, 27 - hairFlow * 0.25, 0);
+      ctx.bezierCurveTo(24, -22, 20, -46, 16, -68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Central Royal Violet Stole with Gold Filigree Border
+      ctx.fillStyle = "#581c87";
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-4.8, -68);
+      ctx.quadraticCurveTo(-7, -34, -9.2, 0);
+      ctx.lineTo(9.2, 0);
+      ctx.quadraticCurveTo(7, -34, 4.8, -68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Drapery Fold Lines
+      ctx.strokeStyle = "rgba(9, 9, 11, 0.72)";
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(-11, -66);
+      ctx.quadraticCurveTo(-15, -34, -18 - hairFlow * 0.2, -2);
+      ctx.moveTo(11, -66);
+      ctx.quadraticCurveTo(15, -34, 17 - hairFlow * 0.15, -2);
+      ctx.stroke();
+
+      // Upper Body
+      ctx.save();
+      ctx.translate(0, -68 + hover);
+      if (splitProgress > 0) {
+        ctx.translate(-splitProgress * 40, splitProgress * 28);
+        ctx.rotate(-splitProgress * 0.34);
+        ctx.globalAlpha = Math.max(0, 1 - splitProgress * 0.78);
+      }
+      ctx.rotate(bodyLean);
+
+      // Back Organic Arm & First Obsidian Shadow Dagger
+      ctx.save();
+      ctx.translate(9, -46);
+      const backDaggerRot = daggerFlurry > 0 ? -0.95 + Math.cos(time * 17) * 0.85 : -0.35;
+      ctx.rotate(backDaggerRot);
+      drawOrganicLimbSegment(23, 3.8, 3.4, 2.8, "#09090b", "#7e22ce", 1.15);
+      ctx.fillStyle = "#18181b";
+      ctx.beginPath();
+      ctx.ellipse(24, 0, 3.8, 2.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      drawObsidianShadowDagger(24, 0, time);
+      ctx.restore();
+
+      // Tailored V-Taper Black & Royal-Violet Regent Coat
+      const coatGrad = ctx.createLinearGradient(-18, -58, 18, 2);
+      coatGrad.addColorStop(0, "#3b0764");
+      coatGrad.addColorStop(0.5, "#09090b");
+      coatGrad.addColorStop(1, "#2e1065");
+      ctx.fillStyle = coatGrad;
+      ctx.strokeStyle = "#a855f7";
+      ctx.lineWidth = 1.45;
+      ctx.beginPath();
+      ctx.moveTo(-16.5, -56);
+      ctx.bezierCurveTo(-17, -38, -14.5, -18, -13.5, 0);
+      ctx.quadraticCurveTo(0, 2, 13.5, 0);
+      ctx.bezierCurveTo(14.5, -18, 17, -38, 16.5, -56);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Gold & Amethyst Filigree Clasps
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.05;
+      for (let fy = -42; fy <= -16; fy += 12) {
+        ctx.beginPath();
+        ctx.moveTo(-10, fy);
+        ctx.quadraticCurveTo(0, fy + 2, 10, fy);
+        ctx.stroke();
+        ctx.fillStyle = "#c084fc";
+        ctx.beginPath();
+        ctx.arc(0, fy + 1, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Draped Royal Mantle & High Upturned Collar
+      ctx.fillStyle = "#1e1b4b";
+      ctx.strokeStyle = "#c084fc";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-21, -55);
+      ctx.quadraticCurveTo(0, -45, 21, -55);
+      ctx.bezierCurveTo(24, -47, 25, -40, 24, -36);
+      ctx.quadraticCurveTo(0, -27, -24, -36);
+      ctx.bezierCurveTo(-25, -40, -24, -47, -21, -55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#581c87";
+      ctx.beginPath();
+      ctx.moveTo(-19, -63);
+      ctx.quadraticCurveTo(-8, -52, 0, -44);
+      ctx.quadraticCurveTo(8, -52, 19, -63);
+      ctx.lineTo(16, -48);
+      ctx.quadraticCurveTo(8, -40, 0, -34);
+      ctx.quadraticCurveTo(-8, -40, -16, -48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Aristocratic Sinister Anime Portrait
+      const headY = -76;
+      drawStudioAnimePortrait(headY, {
+        eyeColor: "#7e22ce",
+        eyeMid: "#a855f7",
+        eyeHighlight: "#f3e8ff",
+        browType: "menacing",
+        mouthType: "smirk",
+        injured: false,
+        gender: "male",
+        rimColor: "rgba(216, 180, 254, 0.7)"
+      });
+
+      // Waist-Length Flowing Silver-White Hair (organic S-curve locks)
+      const whiteHairGrad = ctx.createLinearGradient(-16, headY - 18, 12, headY + 74);
+      whiteHairGrad.addColorStop(0, "#ffffff");
+      whiteHairGrad.addColorStop(0.55, "#f1f5f9");
+      whiteHairGrad.addColorStop(1, "#cbd5e1");
+      ctx.fillStyle = whiteHairGrad;
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.05;
+      ctx.beginPath();
+      ctx.moveTo(-14.5, headY - 6);
+      ctx.bezierCurveTo(-12, headY - 20, 12, headY - 20, 14.5, headY - 6);
+      ctx.bezierCurveTo(16, headY + 22, 14 - hairFlow * 0.2, headY + 48, 12 - hairFlow * 0.35, headY + 69);
+      ctx.quadraticCurveTo(-4 - hairFlow * 0.6, headY + 75, -19.5 - hairFlow * 0.85, headY + 73);
+      ctx.bezierCurveTo(-18, headY + 46, -17, headY + 20, -14.5, headY - 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Silky Hair Strand Lines & Swept Front Bangs
+      ctx.strokeStyle = "rgba(100, 116, 139, 0.42)";
+      ctx.lineWidth = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(-11, headY + 2);
+      ctx.quadraticCurveTo(-13, headY + 36, -14 - hairFlow * 0.65, headY + 70);
+      ctx.moveTo(-5, headY + 4);
+      ctx.quadraticCurveTo(-6, headY + 38, -7 - hairFlow * 0.5, headY + 71);
+      ctx.moveTo(2, headY + 4);
+      ctx.quadraticCurveTo(1.5, headY + 36, 1 - hairFlow * 0.4, headY + 69);
+      ctx.stroke();
+
+      ctx.fillStyle = whiteHairGrad;
+      ctx.beginPath();
+      ctx.moveTo(-12, headY - 12);
+      ctx.quadraticCurveTo(0, headY - 18, 13, headY - 8);
+      ctx.quadraticCurveTo(10.5, headY - 4, 8, headY - 1);
+      ctx.quadraticCurveTo(5.5, headY - 4.5, 3, headY - 7);
+      ctx.quadraticCurveTo(0.5, headY - 3.5, -2, headY - 1);
+      ctx.quadraticCurveTo(-5, headY - 5, -8, headY - 8);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.lineWidth = 1.75;
+      ctx.beginPath();
+      ctx.moveTo(-8, headY - 13);
+      ctx.quadraticCurveTo(0, headY - 16, 8, headY - 11);
+      ctx.stroke();
+
+      // Front Organic Arm & Second Obsidian Shadow Dagger
+      ctx.save();
+      ctx.translate(2, -44);
+      const frontDaggerRot = casting ? -0.15 : daggerFlurry > 0 ? -0.35 + Math.sin(time * 17 + 1.6) * 0.95 : 0.25;
+      ctx.rotate(frontDaggerRot);
+
+      drawOrganicLimbSegment(25, 4.1, 3.6, 3.0, "#09090b", "#9333ea", 1.25);
+
+      ctx.fillStyle = "#18181b";
+      ctx.beginPath();
+      ctx.ellipse(26, 0, 4.0, 3.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#a855f7";
+      ctx.lineWidth = 0.8;
+      for (let f = -2; f <= 2; f += 1.35) {
+        ctx.beginPath();
+        ctx.arc(26.8, f, 1.2, -0.5, 1.8);
+        ctx.stroke();
+      }
+
+      drawObsidianShadowDagger(26, 0, time + 1.5);
+
+      if (casting) {
+        const orbGlow = ctx.createRadialGradient(46, 0, 2, 46, 0, 30);
+        orbGlow.addColorStop(0, "#ffffff");
+        orbGlow.addColorStop(0.35, "#c084fc");
+        orbGlow.addColorStop(0.75, "#7e22ce");
+        orbGlow.addColorStop(1, "rgba(88, 28, 135, 0)");
+        ctx.fillStyle = orbGlow;
+        ctx.beginPath();
+        ctx.arc(46, 0, 30 + Math.sin(time * 22) * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // Intricate Serrated Obsidian-Black Shadow Dagger wreathed in Dark-Purple Flames
+    function drawObsidianShadowDagger(x, y, time) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      const auraGrad = ctx.createRadialGradient(26, 0, 2, 26, 0, 32);
+      auraGrad.addColorStop(0, "rgba(192, 132, 252, 0.58)");
+      auraGrad.addColorStop(0.6, "rgba(126, 34, 206, 0.34)");
+      auraGrad.addColorStop(1, "rgba(88, 28, 135, 0)");
+      ctx.fillStyle = auraGrad;
+      ctx.beginPath();
+      ctx.ellipse(26, 0, 32, 10 + Math.sin(time * 22) * 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#581c87";
+      ctx.strokeStyle = "#facc15";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.quadraticCurveTo(4, -8, 5, -7);
+      ctx.lineTo(5, 7);
+      ctx.quadraticCurveTo(4, 8, 0, 10);
+      ctx.quadraticCurveTo(2.5, 0, 0, -10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const daggerGrad = ctx.createLinearGradient(5, 0, 56, 0);
+      daggerGrad.addColorStop(0, "#18181b");
+      daggerGrad.addColorStop(0.6, "#09090b");
+      daggerGrad.addColorStop(1, "#3b0764");
+      ctx.fillStyle = daggerGrad;
+      ctx.strokeStyle = "#d8b4fe";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(5, -4.8);
+      ctx.quadraticCurveTo(14, -6.5, 22, -7.2);
+      ctx.lineTo(19, -3.2);
+      ctx.quadraticCurveTo(27, -4.4, 34, -5.0);
+      ctx.lineTo(31, -2.0);
+      ctx.quadraticCurveTo(44, -1.2, 56, 0);
+      ctx.quadraticCurveTo(44, 1.2, 31, 2.0);
+      ctx.lineTo(34, 5.0);
+      ctx.quadraticCurveTo(27, 4.4, 19, 3.2);
+      ctx.lineTo(22, 7.2);
+      ctx.quadraticCurveTo(14, 6.5, 5, 4.8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = "#e879f9";
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(7, 0);
+      ctx.lineTo(44, 0);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    /* =========================================================================
+       5. PAINTERLY MAKOTO SHINKAI / UFOTABLE ANIME ENVIRONMENTS (BUILD v5.0.0)
+          - No basic triangles or boxes! Multi-layered atmospheric mountain ridges,
+            drifting cumulus clouds, curved tiled Japanese roofs, gnarled ancient
+            trees, volumetric god-rays, and carved mossy stone architecture.
+       ========================================================================= */
+
+    // Helper: Painterly Anime Cumulus Cloud Cluster
+    function drawAnimeCloud(cx, cy, scale, burning = false) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      const baseGrad = ctx.createLinearGradient(0, -45, 0, 22);
+      if (burning) {
+        baseGrad.addColorStop(0, "rgba(251, 146, 60, 0.35)");
+        baseGrad.addColorStop(0.5, "rgba(127, 29, 29, 0.45)");
+        baseGrad.addColorStop(1, "rgba(28, 25, 23, 0.65)");
+      } else {
+        baseGrad.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+        baseGrad.addColorStop(0.6, "rgba(224, 242, 254, 0.78)");
+        baseGrad.addColorStop(1, "rgba(125, 211, 252, 0.45)");
+      }
+
+      ctx.fillStyle = baseGrad;
+      ctx.beginPath();
+      ctx.moveTo(-110, 14);
+      ctx.bezierCurveTo(-125, -4, -95, -26, -68, -18);
+      ctx.bezierCurveTo(-58, -46, -12, -52, 8, -28);
+      ctx.bezierCurveTo(32, -48, 78, -36, 84, -10);
+      ctx.bezierCurveTo(112, -12, 126, 6, 108, 16);
+      ctx.quadraticCurveTo(0, 22, -110, 14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Helper: Painterly Timber-Framed Village House with Curved Tiled Roof (Irimoya style)
+    function drawPainterlyVillageHouse(hx, hy, scale, time, idx, burning = false) {
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.scale(scale, scale);
+
+      // Stone Foundation Plinth
+      ctx.fillStyle = burning ? "#1c1917" : "#475569";
+      ctx.beginPath();
+      ctx.moveTo(-6, 98);
+      ctx.quadraticCurveTo(58, 95, 122, 98);
+      ctx.lineTo(125, 108);
+      ctx.lineTo(-9, 108);
+      ctx.closePath();
+      ctx.fill();
+
+      // Plaster & Cedar Timber Wall
+      const wallGrad = ctx.createLinearGradient(0, 42, 115, 98);
+      wallGrad.addColorStop(0, burning ? "#292524" : "#f1f5f9");
+      wallGrad.addColorStop(1, burning ? "#1c1917" : "#cbd5e1");
+      ctx.fillStyle = wallGrad;
+      ctx.strokeStyle = "#1e293b";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(2, 42);
+      ctx.lineTo(114, 42);
+      ctx.lineTo(116, 98);
+      ctx.lineTo(0, 98);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Exposed Dark Timber Beams & Shoji Lattice Window
+      ctx.strokeStyle = burning ? "#0c0a09" : "#451a03";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(28, 42);
+      ctx.lineTo(28, 98);
+      ctx.moveTo(88, 42);
+      ctx.lineTo(88, 98);
+      ctx.moveTo(2, 62);
+      ctx.lineTo(114, 62);
+      ctx.stroke();
+
+      // Warm Glowing Shoji Paper Window
+      const winGlow = ctx.createRadialGradient(58, 78, 2, 58, 78, 24);
+      winGlow.addColorStop(0, burning ? "#fb923c" : "#fef08a");
+      winGlow.addColorStop(1, burning ? "#9a3412" : "#f59e0b");
+      ctx.fillStyle = winGlow;
+      ctx.fillRect(42, 66, 32, 24);
+      ctx.strokeStyle = "#451a03";
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(42, 66, 32, 24);
+      ctx.beginPath();
+      ctx.moveTo(58, 66);
+      ctx.lineTo(58, 90);
+      ctx.moveTo(42, 78);
+      ctx.lineTo(74, 78);
+      ctx.stroke();
+
+      // Sweeping Curved Japanese Tiled Roof (with upturned eaves)
+      const roofGrad = ctx.createLinearGradient(58, -14, 58, 48);
+      roofGrad.addColorStop(0, burning ? "#1c1917" : "#1e293b");
+      roofGrad.addColorStop(0.65, burning ? "#450a0a" : "#334155");
+      roofGrad.addColorStop(1, burning ? "#7f1d1d" : "#0f172a");
+      ctx.fillStyle = roofGrad;
+      ctx.strokeStyle = "#090d16";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-22, 46);
+      ctx.bezierCurveTo(12, 34, 38, 12, 58, -12);
+      ctx.bezierCurveTo(78, 12, 104, 34, 138, 46);
+      ctx.quadraticCurveTo(122, 51, 112, 46);
+      ctx.quadraticCurveTo(58, 41, 4, 46);
+      ctx.quadraticCurveTo(-6, 51, -22, 46);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Curved Roof Tile Ribs
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 1.3;
+      for (let rx = 14; rx <= 102; rx += 14) {
+        ctx.beginPath();
+        ctx.moveTo(58 + (rx - 58) * 0.25, -4);
+        ctx.quadraticCurveTo(58 + (rx - 58) * 0.65, 22, rx, 44);
+        ctx.stroke();
+      }
+
+      if (burning) {
+        const flicker = Math.sin(time * 13 + idx * 1.7) * 12;
+        const fireGrad = ctx.createRadialGradient(54, 12, 4, 54, 4, 48);
+        fireGrad.addColorStop(0, "rgba(254, 240, 138, 0.95)");
+        fireGrad.addColorStop(0.45, "rgba(249, 115, 22, 0.78)");
+        fireGrad.addColorStop(1, "rgba(153, 27, 27, 0)");
+        ctx.fillStyle = fireGrad;
+        ctx.beginPath();
+        ctx.moveTo(22, 32);
+        ctx.bezierCurveTo(18, 4, 42, -26 - flicker * 0.6, 56, -34 - flicker);
+        ctx.bezierCurveTo(72, -22 - flicker * 0.5, 92, 6, 86, 32);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawVillageBackground(time, burning = false) {
+      // 1. Makoto Shinkai Sky Gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      if (burning) {
+        sky.addColorStop(0, "#0c0406");
+        sky.addColorStop(0.45, "#450a0a");
+        sky.addColorStop(0.82, "#b91c1c");
+        sky.addColorStop(1, "#ea580c");
+      } else {
+        sky.addColorStop(0, "#0c2461");
+        sky.addColorStop(0.42, "#1e62d0");
+        sky.addColorStop(0.78, "#7dd3fc");
+        sky.addColorStop(1, "#e0f2fe");
+      }
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+
+      // Sun & Atmospheric Halo
+      if (!burning) {
+        const sun = ctx.createRadialGradient(260, 145, 10, 260, 145, 190);
+        sun.addColorStop(0, "rgba(255, 253, 240, 0.96)");
+        sun.addColorStop(0.28, "rgba(254, 240, 138, 0.42)");
+        sun.addColorStop(1, "rgba(253, 224, 71, 0)");
+        ctx.fillStyle = sun;
+        ctx.beginPath();
+        ctx.arc(260, 145, 190, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Drifting Painterly Cumulus Clouds
+      drawAnimeCloud(360 + Math.sin(time * 0.08) * 20, 135, 1.05, burning);
+      drawAnimeCloud(880 - Math.sin(time * 0.06) * 18, 110, 1.25, burning);
+      drawAnimeCloud(1140 + Math.cos(time * 0.07) * 15, 175, 0.85, burning);
+
+      // 2. Distant Atmospheric Mountain Range (Organic Bezier Ridges + Mist)
+      const farMtnGrad = ctx.createLinearGradient(0, 220, 0, 520);
+      if (burning) {
+        farMtnGrad.addColorStop(0, "#2b0909");
+        farMtnGrad.addColorStop(1, "#450a0a");
+      } else {
+        farMtnGrad.addColorStop(0, "#3b6998");
+        farMtnGrad.addColorStop(1, "#93c5fd");
+      }
+      ctx.fillStyle = farMtnGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 520);
+      ctx.bezierCurveTo(110, 390, 180, 275, 255, 268);
+      ctx.bezierCurveTo(335, 262, 415, 410, 510, 425);
+      ctx.bezierCurveTo(630, 440, 740, 240, 845, 236);
+      ctx.bezierCurveTo(940, 232, 1040, 385, 1135, 395);
+      ctx.bezierCurveTo(1200, 402, 1245, 340, 1280, 325);
+      ctx.lineTo(1280, 720);
+      ctx.lineTo(0, 720);
+      ctx.closePath();
+      ctx.fill();
+
+      // Midground Rolling Foothills & Pine Silhouettes
+      const midHillGrad = ctx.createLinearGradient(0, 370, 0, 560);
+      if (burning) {
+        midHillGrad.addColorStop(0, "#1c0d0d");
+        midHillGrad.addColorStop(1, "#291515");
+      } else {
+        midHillGrad.addColorStop(0, "#1e3a5f");
+        midHillGrad.addColorStop(1, "#2d5a4c");
+      }
+      ctx.fillStyle = midHillGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 470);
+      ctx.bezierCurveTo(240, 415, 460, 485, 720, 435);
+      ctx.bezierCurveTo(960, 390, 1140, 455, 1280, 430);
+      ctx.lineTo(1280, 720);
+      ctx.lineTo(0, 720);
+      ctx.closePath();
+      ctx.fill();
+
+      // 3. Painterly Timber-Framed Village Houses
+      drawPainterlyVillageHouse(115, 432, 0.96, time, 0, burning);
+      drawPainterlyVillageHouse(320, 436, 0.92, time, 1, burning);
+      drawPainterlyVillageHouse(855, 430, 0.98, time, 2, burning);
+      drawPainterlyVillageHouse(1065, 438, 0.90, time, 3, burning);
+
+      // 4. Rolling Meadow & Winding Cobblestone Village Path
+      const meadowGrad = ctx.createLinearGradient(0, 528, 0, 720);
+      if (burning) {
+        meadowGrad.addColorStop(0, "#1c1917");
+        meadowGrad.addColorStop(1, "#0c0a09");
+      } else {
+        meadowGrad.addColorStop(0, "#3f6212");
+        meadowGrad.addColorStop(0.45, "#365314");
+        meadowGrad.addColorStop(1, "#1a2e05");
+      }
+      ctx.fillStyle = meadowGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 534);
+      ctx.bezierCurveTo(360, 522, 880, 524, 1280, 536);
+      ctx.lineTo(1280, 720);
+      ctx.lineTo(0, 720);
+      ctx.closePath();
+      ctx.fill();
+
+      // Curved Dirt & Flagstone Village Road
+      const roadGrad = ctx.createLinearGradient(0, 550, 0, 720);
+      roadGrad.addColorStop(0, burning ? "#292524" : "#a8a29e");
+      roadGrad.addColorStop(1, burning ? "#1c1917" : "#57534e");
+      ctx.fillStyle = roadGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 578);
+      ctx.bezierCurveTo(420, 545, 860, 552, 1280, 596);
+      ctx.lineTo(1280, 720);
+      ctx.lineTo(0, 720);
+      ctx.closePath();
+      ctx.fill();
+
+      // Organic Wind-Swaying Grass Blades along Foreground
+      ctx.strokeStyle = burning ? "#44403c" : "#65a30d";
+      ctx.lineWidth = 1.6;
+      const sway = Math.sin(time * 3.8) * 5;
+      for (let gx = 18; gx < W; gx += 28) {
+        const gh = 10 + (gx * 7) % 12;
+        ctx.beginPath();
+        ctx.moveTo(gx, 545);
+        ctx.quadraticCurveTo(gx + sway, 545 - gh * 0.6, gx + sway * 1.4, 545 - gh);
+        ctx.stroke();
+      }
+    }
+
+    function drawMagicForestBackground(time, lotusPresent = true) {
+      // 1. Deep Twilight Indigo & Bioluminescent Canopy Sky
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#060314");
+      bg.addColorStop(0.45, "#17133b");
+      bg.addColorStop(0.85, "#1e295a");
+      bg.addColorStop(1, "#0f172a");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Luminous Full Moon & Soft Mist Halo
+      const moonGlow = ctx.createRadialGradient(960, 150, 18, 960, 150, 175);
+      moonGlow.addColorStop(0, "rgba(255, 255, 255, 0.98)");
+      moonGlow.addColorStop(0.24, "rgba(221, 214, 254, 0.65)");
+      moonGlow.addColorStop(0.55, "rgba(139, 92, 246, 0.22)");
+      moonGlow.addColorStop(1, "rgba(139, 92, 246, 0)");
+      ctx.fillStyle = moonGlow;
+      ctx.beginPath();
+      ctx.arc(960, 150, 175, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Volumetric Diagonal God-Rays piercing through the Canopy
+      ctx.save();
+      for (let r = 0; r < 4; r++) {
+        const rx = 240 + r * 250;
+        const rayGrad = ctx.createLinearGradient(rx + 140, 0, rx - 80, 620);
+        rayGrad.addColorStop(0, "rgba(186, 230, 253, 0.12)");
+        rayGrad.addColorStop(0.6, "rgba(192, 132, 252, 0.06)");
+        rayGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = rayGrad;
+        ctx.beginPath();
+        ctx.moveTo(rx + 80, 0);
+        ctx.lineTo(rx + 185, 0);
+        ctx.lineTo(rx - 40, 620);
+        ctx.lineTo(rx - 180, 620);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 2. Gnarled Ancient Trees with Flared Root Buttresses & Painterly Foliage Clouds
+      const treeSpecs = [
+        { x: 95, w: 34, hue: "purple" },
+        { x: 305, w: 28, hue: "cyan" },
+        { x: 555, w: 38, hue: "purple" },
+        { x: 825, w: 30, hue: "cyan" },
+        { x: 1110, w: 36, hue: "purple" }
+      ];
+
+      treeSpecs.forEach((tr, idx) => {
+        // Organic Tapered Tree Trunk with Root Buttresses & Bark Texture
+        const trunkGrad = ctx.createLinearGradient(tr.x - tr.w, 120, tr.x + tr.w, 560);
+        trunkGrad.addColorStop(0, "#1e1b4b");
+        trunkGrad.addColorStop(0.45, "#09061a");
+        trunkGrad.addColorStop(1, "#04020c");
+        ctx.fillStyle = trunkGrad;
+        ctx.beginPath();
+        ctx.moveTo(tr.x - tr.w * 0.65, 80);
+        ctx.bezierCurveTo(tr.x - tr.w * 0.5, 260, tr.x - tr.w * 0.85, 440, tr.x - tr.w * 1.9, 565);
+        ctx.quadraticCurveTo(tr.x, 558, tr.x + tr.w * 1.9, 565);
+        ctx.bezierCurveTo(tr.x + tr.w * 0.85, 440, tr.x + tr.w * 0.5, 260, tr.x + tr.w * 0.65, 80);
+        ctx.closePath();
+        ctx.fill();
+
+        // Bioluminescent Bark Rim Highlight
+        ctx.strokeStyle = tr.hue === "cyan" ? "rgba(56, 189, 248, 0.35)" : "rgba(192, 132, 252, 0.35)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(tr.x + tr.w * 0.62, 110);
+        ctx.bezierCurveTo(tr.x + tr.w * 0.48, 270, tr.x + tr.w * 0.8, 445, tr.x + tr.w * 1.75, 560);
+        ctx.stroke();
+
+        // Layered Organic Bioluminescent Canopy Foliage (curved Bezier leaf clouds)
+        const pulse = Math.sin(time * 1.8 + idx) * 6;
+        const foliageGrad = ctx.createRadialGradient(tr.x, 145, 18, tr.x, 160, 165);
+        if (tr.hue === "cyan") {
+          foliageGrad.addColorStop(0, "rgba(125, 211, 252, 0.42)");
+          foliageGrad.addColorStop(0.55, "rgba(14, 116, 144, 0.36)");
+          foliageGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+        } else {
+          foliageGrad.addColorStop(0, "rgba(216, 180, 254, 0.42)");
+          foliageGrad.addColorStop(0.55, "rgba(107, 33, 168, 0.36)");
+          foliageGrad.addColorStop(1, "rgba(15, 23, 42, 0)");
+        }
+        ctx.fillStyle = foliageGrad;
+        ctx.beginPath();
+        ctx.moveTo(tr.x - 155, 175);
+        ctx.bezierCurveTo(tr.x - 165, 95, tr.x - 75, 55 - pulse, tr.x, 75 - pulse);
+        ctx.bezierCurveTo(tr.x + 85, 50 - pulse, tr.x + 170, 95, tr.x + 155, 180);
+        ctx.bezierCurveTo(tr.x + 90, 225, tr.x - 90, 225, tr.x - 155, 175);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      // 3. Mossy Undergrowth & Bioluminescent Forest Floor
+      const floorGrad = ctx.createLinearGradient(0, 545, 0, 720);
+      floorGrad.addColorStop(0, "#131836");
+      floorGrad.addColorStop(0.5, "#090d22");
+      floorGrad.addColorStop(1, "#040612");
+      ctx.fillStyle = floorGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 552);
+      ctx.bezierCurveTo(380, 540, 860, 542, 1280, 554);
+      ctx.lineTo(1280, 720);
+      ctx.lineTo(0, 720);
+      ctx.closePath();
+      ctx.fill();
+
+      // 4. Luminous Multi-Tiered Sacred White Lotus Flower
+      if (lotusPresent) {
+        const lx = 840;
+        const ly = 544 + Math.sin(time * 3) * 4;
+        const aura = ctx.createRadialGradient(lx, ly, 4, lx, ly, 85);
+        aura.addColorStop(0, "rgba(255, 255, 255, 0.96)");
+        aura.addColorStop(0.45, "rgba(125, 211, 252, 0.45)");
+        aura.addColorStop(1, "rgba(125, 211, 252, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 85, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Pointed Sculpted Lotus Petals (Inner & Outer Ring)
+        for (let ring = 0; ring < 2; ring++) {
+          const count = ring === 0 ? 5 : 3;
+          const pLen = ring === 0 ? 22 : 17;
+          const pWid = ring === 0 ? 8.5 : 6.5;
+          for (let i = 0; i < count; i++) {
+            const ang = (i - (count - 1) / 2) * (ring === 0 ? 0.36 : 0.28);
+            ctx.save();
+            ctx.translate(lx, ly);
+            ctx.rotate(ang);
+            const pGrad = ctx.createLinearGradient(0, 0, 0, -pLen);
+            pGrad.addColorStop(0, "#bae6fd");
+            pGrad.addColorStop(0.55, "#ffffff");
+            pGrad.addColorStop(1, "#f0f9ff");
+            ctx.fillStyle = pGrad;
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.bezierCurveTo(-pWid, -pLen * 0.45, -pWid * 0.65, -pLen * 0.85, 0, -pLen);
+            ctx.bezierCurveTo(pWid * 0.65, -pLen * 0.85, pWid, -pLen * 0.45, 0, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+    }
+
+    function drawStoneGateBackground(time, gateOpenProgress = 0, lotusInserted = false) {
+      // Twilight Canyon Sky & Distant Crags
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#070514");
+      bg.addColorStop(0.55, "#191536");
+      bg.addColorStop(1, "#251e4a");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Distant Canyon Cliff Silhouettes
+      ctx.fillStyle = "#0e0c20";
+      ctx.beginPath();
+      ctx.moveTo(0, 560);
+      ctx.bezierCurveTo(120, 320, 220, 210, 340, 260);
+      ctx.bezierCurveTo(460, 310, 560, 440, 720, 460);
+      ctx.lineTo(1280, 440);
+      ctx.lineTo(1280, 720);
+      ctx.lineTo(0, 720);
+      ctx.closePath();
+      ctx.fill();
+
+      // Flagstone Canyon Floor
+      const floorGrad = ctx.createLinearGradient(0, 558, 0, 720);
+      floorGrad.addColorStop(0, "#1e1b33");
+      floorGrad.addColorStop(1, "#090812");
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, 558, W, 162);
+
+      const gx = 770;
+      const gy = 125;
+      const gw = 350;
+      const gh = 440;
+
+      // Radiant Astral Portal Light when Doors Part
+      if (gateOpenProgress > 0) {
+        const pGrad = ctx.createRadialGradient(gx + gw / 2, gy + gh / 2, 10, gx + gw / 2, gy + gh / 2, 240);
+        pGrad.addColorStop(0, "#ffffff");
+        pGrad.addColorStop(0.45, "#7dd3fc");
+        pGrad.addColorStop(0.8, "#0284c7");
+        pGrad.addColorStop(1, "#1e1b4b");
+        ctx.fillStyle = pGrad;
+        ctx.fillRect(gx + 32, gy + 32, gw - 64, gh - 32);
+      }
+
+      // Massive Weathered Torii-Style Megalithic Frame (tapered stone pillars & curved lintel)
+      const stoneGrad = ctx.createLinearGradient(gx - 20, gy - 30, gx + gw + 20, gy + gh);
+      stoneGrad.addColorStop(0, "#475569");
+      stoneGrad.addColorStop(0.5, "#334155");
+      stoneGrad.addColorStop(1, "#1e293b");
+      ctx.fillStyle = stoneGrad;
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 3;
+
+      // Left Tapered Pillar
+      ctx.beginPath();
+      ctx.moveTo(gx + 4, gy + 15);
+      ctx.lineTo(gx + 36, gy + 15);
+      ctx.lineTo(gx + 40, gy + gh);
+      ctx.lineTo(gx - 4, gy + gh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Right Tapered Pillar
+      ctx.beginPath();
+      ctx.moveTo(gx + gw - 36, gy + 15);
+      ctx.lineTo(gx + gw - 4, gy + 15);
+      ctx.lineTo(gx + gw + 4, gy + gh);
+      ctx.lineTo(gx + gw - 40, gy + gh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Sweeping Upturned Megalithic Kasagi Lintel
+      ctx.beginPath();
+      ctx.moveTo(gx - 34, gy - 26);
+      ctx.quadraticCurveTo(gx + gw / 2, gy - 12, gx + gw + 34, gy - 26);
+      ctx.lineTo(gx + gw + 22, gy + 22);
+      ctx.quadraticCurveTo(gx + gw / 2, gy + 14, gx - 22, gy + 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Parting Stone Door Slabs with Carved Reliefs
+      const slide = gateOpenProgress * 130;
+      ctx.fillStyle = "#1e293b";
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(gx + 38 - slide, gy + 20, (gw - 76) / 2, gh - 20);
+      ctx.strokeRect(gx + 38 - slide, gy + 20, (gw - 76) / 2, gh - 20);
+      ctx.fillRect(gx + gw / 2 + slide, gy + 20, (gw - 76) / 2, gh - 20);
+      ctx.strokeRect(gx + gw / 2 + slide, gy + 20, (gw - 76) / 2, gh - 20);
+
+      // Glowing Fracturing Violet Seal Veins
+      ctx.strokeStyle = `rgba(192, 132, 252, ${0.65 + Math.sin(time * 6) * 0.3})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(gx + gw / 2 - slide, gy + 115);
+      ctx.quadraticCurveTo(gx + gw / 2 - 28 - slide, gy + 150, gx + gw / 2 - 38 - slide, gy + 185);
+      ctx.quadraticCurveTo(gx + gw / 2 - 4 - slide, gy + 220, gx + gw / 2 + 30 + slide, gy + 255);
+      ctx.stroke();
+
+      // Carved Sacred Lotus Pedestal Recess
+      const slotX = gx + 19;
+      const slotY = gy + 272;
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.arc(slotX, slotY, 23, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#7dd3fc";
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.fillStyle = lotusInserted ? "#ffffff" : "rgba(125, 211, 252, 0.35)";
+      for (let a = -1; a <= 1; a++) {
+        ctx.save();
+        ctx.translate(slotX, slotY + 4);
+        ctx.rotate(a * 0.42);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-5, -8, 0, -16);
+        ctx.quadraticCurveTo(5, -8, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawChamberBackground(time, soulBroken = false) {
+      // Deep Shadowed Sanctuary Vault
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, "#05040d");
+      bg.addColorStop(0.55, "#120d24");
+      bg.addColorStop(1, "#1c1538");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+
+      // Volumetric Sanctuary Light Shafts
+      const shaftColor = soulBroken ? "rgba(56, 189, 248, 0.08)" : "rgba(168, 85, 247, 0.08)";
+      const shaftGrad = ctx.createLinearGradient(640, 0, 640, 560);
+      shaftGrad.addColorStop(0, shaftColor);
+      shaftGrad.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = shaftGrad;
+      ctx.beginPath();
+      ctx.moveTo(460, 0);
+      ctx.lineTo(820, 0);
+      ctx.lineTo(980, 560);
+      ctx.lineTo(300, 560);
+      ctx.closePath();
+      ctx.fill();
+
+      // Fluted Tapered Ancient Stone Columns with Carved Runes
+      [115, 415, 865, 1145].forEach(px => {
+        const colGrad = ctx.createLinearGradient(px, 50, px + 48, 560);
+        colGrad.addColorStop(0, "#27223f");
+        colGrad.addColorStop(0.5, "#181429");
+        colGrad.addColorStop(1, "#0d0a17");
+        ctx.fillStyle = colGrad;
+        ctx.beginPath();
+        ctx.moveTo(px - 4, 48);
+        ctx.lineTo(px + 52, 48);
+        ctx.lineTo(px + 46, 560);
+        ctx.lineTo(px + 2, 560);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = soulBroken ? "rgba(56, 189, 248, 0.35)" : "rgba(168, 85, 247, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(px + 24, 90);
+        ctx.lineTo(px + 24, 520);
+        ctx.stroke();
+      });
+
+      // Polished Obsidian Sanctuary Floor
+      const floorGrad = ctx.createLinearGradient(0, 558, 0, 720);
+      floorGrad.addColorStop(0, "#120f21");
+      floorGrad.addColorStop(1, "#07050e");
+      ctx.fillStyle = floorGrad;
+      ctx.fillRect(0, 558, W, 162);
+
+      // Intricate Concentric Arcane Seal Circle
+      const ringColor = soulBroken ? "rgba(56, 189, 248, 0.32)" : "rgba(168, 85, 247, 0.32)";
+      ctx.strokeStyle = ringColor;
+      ctx.lineWidth = 2.4;
+      const rBase = 220 + Math.sin(time * 2) * 6;
+      ctx.beginPath();
+      ctx.arc(640, 320, rBase, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(640, 320, rBase - 16, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    /* =========================================================================
+       6. EXTENDED SWORD-FIGHTING CHOREOGRAPHY & BRANCHING STORY ENGINE (~4m 20s)
+       ========================================================================= */
+    const subtitleBox = document.getElementById("subtitle-box");
+    const speakerLabel = document.getElementById("speaker-label");
+    const dialogueText = document.getElementById("dialogue-text");
+    const choiceOverlay = document.getElementById("choice-overlay");
+    const choicePrompt = document.getElementById("choice-prompt");
+    const choiceCards = document.getElementById("choice-cards");
+    const sceneIndicator = document.getElementById("scene-indicator");
+    const timerDisplay = document.getElementById("timer-display");
+    const titleOverlay = document.getElementById("title-overlay");
+    const endingOverlay = document.getElementById("ending-overlay");
+
+    let state = {
+      mode: "title",
+      sceneId: "scene1",
+      sceneTime: 0,
+      totalMovieTime: 0,
+      fadeAlpha: 0,
+      shakeIntensity: 0,
+      hitFlash: 0, hitStop: 0, speedFx: 0,
+      triggeredCues: {},
+      choice1Result: "gentle",
+      choice2Result: "ask",
+      endingType: "hero"
+    };
+
+    function triggerOnce(cueId, fn) {
+      if (!state.triggeredCues[cueId]) {
+        state.triggeredCues[cueId] = true;
+        fn();
+      }
+    }
+
+    const SCENES = {
+      scene1: {
+        title: "SCENE 1: DUTY AND VENGEANCE",
+        mood: "calm",
+        duration: 32,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "Years ago, Astra Leshi's father gave his life sealing a Giant Samurai Skeleton behind the Ancient Stone Gate." },
+          { t: 8, speaker: "NARRATOR", text: "Now, the seal is fracturing. Wearing his white cloak over his black soldier suit, Astra prepares to depart." },
+          { t: 16, speaker: "LADY LESHI (MOM)", text: "Astra, please be careful... I am so worried for you. Your father fought to protect us—do not let anger cloud your heart." },
+          { t: 24, speaker: "ASTRA LESHI", text: "I swear on the Curved Blade of the Winds, Mother. I will finish Father's duty and avenge him!" }
+        ],
+        onEnd: () => transitionTo("scene2")
+      },
+      scene2: {
+        title: "SCENE 2: THE ENCHANTED FOREST",
+        mood: "mystic",
+        duration: 30,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "Astra ventures deep into the bioluminescent purple and blue magical forest where the key to the gate blooms." },
+          { t: 8.5, speaker: "ASTRA LESHI", text: "There it is... the luminous White Lotus. Only its pure essence can unlock the Ancient Stone Gate." },
+          { t: 16.5, speaker: "NARRATOR", text: "Dark forest thorns curl protectively around the glowing flower as the wind stirs through the trees." },
+          { t: 23.5, speaker: "ASTRA LESHI", text: "Time is running out before the seal breaks. How should I claim the White Lotus?" }
+        ],
+        onEnd: () => {
+          presentChoice(
+            "How does Astra retrieve the White Lotus?",
+            [
+              {
+                tag: "CHOICE 1A • DISCIPLINE",
+                title: "Channel a Gentle Wind Gust",
+                desc: "Use controlled wind magic to lift the White Lotus cleanly from the thorns.",
+                action: () => {
+                  state.choice1Result = "gentle";
+                  sound.playSFX("lotusChime");
+                  transitionTo("scene3");
+                }
+              },
+              {
+                tag: "CHOICE 1B • IMPATIENCE",
+                title: "Dash Through the Thorns by Force",
+                desc: "Rush forward with raw speed and snatch the lotus before the shadows close in.",
+                action: () => {
+                  state.choice1Result = "force";
+                  sound.playSFX("windSlash");
+                  transitionTo("scene3");
+                }
+              }
+            ]
+          );
+        }
+      },
+      scene3: {
+        title: "SCENE 3: THE ANCIENT STONE GATE",
+        mood: "mystic",
+        duration: 30,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "At the edge of the twilight canyon stands the towering Stone Gate, glowing purple cracks spidering across its seal." },
+          { t: 8, speaker: "ASTRA LESHI", text: () => state.choice1Result === "gentle"
+              ? "The White Lotus is completely intact. Now, let's open the path."
+              : "A few scratches from the thorns won't stop me. The lotus still shines bright!" },
+          { t: 16, speaker: "NARRATOR", text: "Astra places the White Lotus into the carved lotus recess. Ancient gears thunder as the massive doors part." },
+          { t: 23.5, speaker: "ASTRA LESHI", text: "I'm coming, Father. Whatever waits beyond this threshold ends today!" }
+        ],
+        onEnd: () => transitionTo("scene4")
+      },
+      scene4: {
+        title: "SCENE 4: THE GIANT SAMURAI SKELETON",
+        mood: "battle",
+        duration: 30,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "Inside the shadowed chamber towers the Giant Samurai Skeleton—clad in ancient armor, gripping a colossal katana." },
+          { t: 8, speaker: "ASTRA LESHI", text: "You're the samurai who killed my father! Wait... why are glowing violet chains wrapped around your soul?!" },
+          { t: 16, speaker: "GIANT SAMURAI SKELETON", text: "GRRAAAH... LEAVE... BEFORE THE MASTER COMMANDS MY BLADE..." },
+          { t: 23, speaker: "NARRATOR", text: "Fury burns in Astra's blue eyes, yet the Skeleton is fighting against his own chains. What will Astra do?" }
+        ],
+        onEnd: () => {
+          presentChoice(
+            "Confronting the Giant Samurai Skeleton — What does Astra do?",
+            [
+              {
+                tag: "CHOICE 2A • SEEK THE TRUTH",
+                title: "Ask the Skeleton Why He Killed His Father",
+                desc: "Hold back your blade and demand answers about the violet chains controlling him.",
+                action: () => {
+                  state.choice2Result = "ask";
+                  transitionTo("scene5A");
+                }
+              },
+              {
+                tag: "CHOICE 2B • BLIND VENGEANCE",
+                title: "Scream in Rage and Attack Immediately",
+                desc: "Refuse to listen to a monster and engage him in a relentless katana duel.",
+                action: () => {
+                  state.choice2Result = "attack";
+                  transitionTo("scene5B");
+                }
+              }
+            ]
+          );
+        }
+      },
+      scene5A: {
+        title: "SCENE 5A: THE SOUL LINK BROKEN",
+        mood: "battle",
+        duration: 42,
+        beats: [
+          { t: 0, speaker: "ASTRA LESHI", text: "Answer me! Why did you kill my father?! Who is controlling you?!" },
+          { t: 7, speaker: "GIANT SAMURAI SKELETON", text: "LORD REGENT—RULER OF YOUR VILLAGE—BOUND MY SOUL! MY KATANA WAS FORCED TO STRIKE!" },
+          { t: 15, speaker: "NARRATOR", text: "Suddenly, the violet chains flare! The Skeleton's giant katana swings involuntarily—Astra parries the steel in a shower of sparks!" },
+          { t: 23, speaker: "ASTRA LESHI", text: "Hold on! I see the Soul Link core! I'll sever those chains right now!" },
+          { t: 30, speaker: "NARRATOR", text: "With pinpoint wind speed, Astra dashes past the colossal katana and slices the violet Soul Link chains!" },
+          { t: 36, speaker: "LORD REGENT", text: "So you discovered my secret, boy. Let's see if your wind survives my twin shadow daggers!" }
+        ],
+        onEnd: () => transitionTo("scene6A")
+      },
+      scene6A: {
+        title: "SCENE 6A: BLADES OF WIND, STEEL & SHADOW (EXTENDED)",
+        mood: "battle",
+        duration: 58,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "Steel and shadow collide! Astra dashes in with his Curved Blade against Lord Regent's twin black shadow daggers!" },
+          { t: 9, speaker: "LORD REGENT", text: "Too slow! Twin Shadow Dagger Flurry!" },
+          { t: 17, speaker: "GIANT SAMURAI SKELETON", text: "STAND BACK, YOUNG WARRIOR! MY GIANT KATANA WILL BREAK HIS GUARD!" },
+          { t: 25, speaker: "NARRATOR", text: "The Samurai Skeleton brings his colossal katana crashing down, followed by Astra's aerial wind-slash combo!" },
+          { t: 34, speaker: "LORD REGENT", text: "Enough games! Witness absolute darkness—SHADOW BLAST BEAM!" },
+          { t: 40.5, speaker: "GIANT SAMURAI SKELETON", text: "FORGIVE ME FOR YOUR FATHER... LIVE ON, ASTRA LESHI!" },
+          { t: 46.5, speaker: "NARRATOR", text: "The Giant Samurai Skeleton leaps into the beam, taking the blast to the face and sacrificing himself to create an opening!" },
+          { t: 52, speaker: "ASTRA LESHI", text: "THANK YOU, MY FRIEND! NOW FALL—HORIZONTAL WIND BLADE!" }
+        ],
+        onEnd: () => transitionTo("scene7A")
+      },
+      scene7A: {
+        title: "ENDING 1: GRIEF AND REUNION",
+        mood: "calm",
+        duration: 28,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "In the quiet chamber, Astra kneels before the fallen Samurai Helmet, grieving the brave guardian who saved him." },
+          { t: 10, speaker: "ASTRA LESHI", text: "Rest in peace, warrior. My father would be proud of our honor today." },
+          { t: 18, speaker: "NARRATOR", text: "Returning safely to his village, Astra runs into the arms of his relieved mother—their village saved at last." }
+        ],
+        onEnd: () => finishMovie("hero")
+      },
+      scene5B: {
+        title: "SCENE 5B: RELENTLESS KATANA DUEL (EXTENDED)",
+        mood: "battle",
+        duration: 56,
+        beats: [
+          { t: 0, speaker: "ASTRA LESHI", text: "I DON'T CARE ABOUT YOUR EXCUSES! DRAW YOUR KATANA AND DIE!" },
+          { t: 7.5, speaker: "NARRATOR", text: "Blinded by fury, Astra leaps skyward—clashing his Curved Blade of the Winds against the Skeleton's colossal katana!" },
+          { t: 16.5, speaker: "GIANT SAMURAI SKELETON", text: "GRRAAAH! YOUR RAGE BLINDS YOU... I CANNOT HOLD MY BLADE BACK!" },
+          { t: 24.5, speaker: "NARRATOR", text: "Shockwaves rattle the stone pillars as Astra parries a colossal katana slam, sliding back in a storm of sparks!" },
+          { t: 33.5, speaker: "ASTRA LESHI", text: "I won't dodge your next swing—I'll trade my own body to land my finishing strike! WIND BLADE!" },
+          { t: 42, speaker: "NARRATOR", text: "Astra endures a devastating katana impact to unleash a horizontal Wind Blade—slicing the armored samurai cleanly in half!" },
+          { t: 49, speaker: "ASTRA LESHI", text: "Gah... I did it... Father... I'm coming home..." }
+        ],
+        onEnd: () => transitionTo("scene6B")
+      },
+      scene6B: {
+        title: "ENDING 2: ASHES AND SHADOW",
+        mood: "tragic",
+        duration: 36,
+        beats: [
+          { t: 0, speaker: "NARRATOR", text: "Heavily wounded and barely able to stand, Astra limps back to his village expecting his mother's praise..." },
+          { t: 9, speaker: "ASTRA LESHI", text: "No... the village is in flames! Mother?! MOTHER!" },
+          { t: 17, speaker: "LORD REGENT", text: "You destroyed my puppet, boy—so I destroyed everything you loved. Farewell." },
+          { t: 24, speaker: "NARRATOR", text: "Before Astra can react, Lord Regent vanishes in a blur, twin black shadow daggers gleaming behind him—SHADOW DESTRUCTIVE BEAM!" },
+          { t: 30, speaker: "NARRATOR", text: "Silence falls over the burning village as Astra collapses beside his mother." }
+        ],
+        onEnd: () => finishMovie("tragic")
+      }
+    };
+
+    function transitionTo(nextSceneId) {
+      state.sceneId = nextSceneId;
+      state.sceneTime = 0;
+      state.fadeAlpha = 1;
+      state.triggeredCues = {};
+      cam.init = false; trails.length = 0; for (const k in rigs) delete rigs[k];
+      particles.length = 0;
+      shockwaves.length = 0;
+      const sc = SCENES[nextSceneId];
+      sceneIndicator.textContent = sc.title;
+      sound.setMood(sc.mood);
+    }
+
+    function presentChoice(promptText, options) {
+      state.mode = "choice";
+      subtitleBox.classList.remove("visible");
+      choicePrompt.textContent = promptText;
+      choiceCards.innerHTML = "";
+      options.forEach(opt => {
+        const btn = document.createElement("button");
+        btn.className = "choice-btn";
+        btn.innerHTML = `
+          <div class="choice-tag">${opt.tag}</div>
+          <div class="choice-title">${opt.title}</div>
+          <div class="choice-desc">${opt.desc}</div>
+        `;
+        btn.onclick = () => {
+          choiceOverlay.classList.remove("active");
+          state.mode = "playing";
+          opt.action();
+        };
+        choiceCards.appendChild(btn);
+      });
+      choiceOverlay.classList.add("active");
+    }
+
+    function finishMovie(endingType) {
+      state.mode = "ending";
+      state.endingType = endingType;
+      subtitleBox.classList.remove("visible");
+      const badge = document.getElementById("ending-badge");
+      const title = document.getElementById("ending-title");
+      if (endingType === "hero") {
+        badge.textContent = "TRUE ENDING (1 OF 2) • HONOR & TRUTH";
+        badge.style.color = "#38bdf8";
+        title.textContent = "THE WIND THAT PROTECTS";
+      } else {
+        badge.textContent = "TRAGIC ENDING (2 OF 2) • BLIND REVENGE";
+        badge.style.color = "#f87171";
+        title.textContent = "CONSUMED BY SHADOWS";
+      }
+      endingOverlay.style.display = "flex";
+      const credits = document.getElementById("credits-scroll");
+      credits.style.transition = "none";
+      credits.style.top = "100%";
+      requestAnimationFrame(() => {
+        credits.style.transition = "top 24s linear";
+        credits.style.top = "-140%";
+      });
+    }
+
+    /* =========================================================================
+       7. SCENE CHOREOGRAPHY & MULTI-CLASH SWORD-FIGHTING ANIMATIONS
+       ========================================================================= */
+    function renderCurrentScene(dt) {
+      const t = state.sceneTime;
+      const scId = state.sceneId;
+
+      ctx.save();
+
+      if (state.shakeIntensity > 0.1) {
+        const sx = Math.sin(performance.now() * .071) * state.shakeIntensity * .5;
+        const sy = Math.cos(performance.now() * .093) * state.shakeIntensity * .5;
+        ctx.translate(sx, sy);
+        state.shakeIntensity *= Math.pow(0.08, dt);
+      }
+
+      if (Math.random() < 0.35) {
+        spawnParticle(
+          W + 20,
+          Math.random() * H * 0.85,
+          -240 - Math.random() * 180,
+          (Math.random() - 0.5) * 30,
+          1.8,
+          "rgba(186, 230, 253, 0.38)",
+          2.6,
+          "wind"
+        );
+      }
+
+      if (state.mode === "title") {
+        const nowSec = performance.now() * 0.001;
+        drawMagicForestBackground(nowSec, true);
+        drawAstra(340, 582, 1.62, { facing: 1, time: nowSec, windAura: true });
+        updateAndDrawParticles(dt);
+        ctx.restore();
+        return;
+      }
+
+      let camZoom = 1.0;
+      let camX = 0;
+      let camY = 0;
+
+      if (scId === "scene1") {
+        camZoom = 1.0 + Math.min(0.14, t * 0.005);
+        camX = t > 24.5 ? -(t - 24.5) * 28 : 0;
+        applyCamera(camZoom, camX, camY);
+
+        drawVillageBackground(t, false);
+        drawMom(460, 568, 1.25, { facing: 1, time: t, worried: true });
+        const walkOut = t > 24.5 ? (t - 24.5) * 68 : 0;
+        drawAstra(590 + walkOut, 568, 1.25, {
+          facing: 1,
+          time: t,
+          walking: t > 24.5,
+          windAura: t > 23
+        });
+
+      } else if (scId === "scene2") {
+        camZoom = 1.04 + Math.sin(t * 0.2) * 0.03;
+        camX = -Math.min(140, t * 5.5);
+        applyCamera(camZoom, camX, camY);
+
+        const lotusPicked = state.mode === "choice";
+        drawMagicForestBackground(t, !lotusPicked);
+        if (Math.random() < 0.32) {
+          spawnParticle(Math.random() * W, 550, (Math.random() - 0.5) * 22, -48 - Math.random() * 40, 2.5, "#c084fc", 3.5);
+        }
+        const astraX = Math.min(720, 260 + t * 23);
+        drawAstra(astraX, 568, 1.25, {
+          facing: 1,
+          time: t,
+          walking: astraX < 720,
+          windAura: t > 17
+        });
+
+      } else if (scId === "scene3") {
+        if (t >= 15.8) {
+          triggerOnce("gateOpen", () => {
+            sound.playSFX("gateRumble");
+            state.shakeIntensity = 12;
+          });
+        }
+        const openProg = t > 16 ? Math.min(1, (t - 16) / 7.5) : 0;
+        camZoom = 1.0 + openProg * 0.16;
+        camX = -openProg * 90;
+        applyCamera(camZoom, camX, camY);
+
+        drawStoneGateBackground(t, openProg, t > 14);
+        const walkIn = t > 24 ? (t - 24) * 72 : 0;
+        drawAstra(640 + walkIn, 568, 1.23, {
+          facing: 1,
+          time: t,
+          walking: t > 24,
+          windAura: openProg > 0.2
+        });
+
+      } else if (scId === "scene4") {
+        camZoom = 1.0 + Math.min(0.12, t * 0.004);
+        applyCamera(camZoom, 0, 0);
+
+        drawChamberBackground(t, false);
+        drawAstra(340, 568, 1.25, { facing: 1, time: t, windAura: true });
+        drawGiantSkeleton(880, 568, 1.16, { time: t, chained: true });
+
+      } else if (scId === "scene5A") {
+        if (t >= 16.5) {
+          triggerOnce("parry5A", () => {
+            sound.playSFX("swordClash");
+            state.hitFlash = 0.65;
+            state.shakeIntensity = 12;
+            spawnSparks(650, 440, 32, "#c084fc");
+          });
+        }
+        if (t >= 30.8) {
+          triggerOnce("severChains", () => {
+            sound.playSFX("windSlash");
+            state.hitFlash = 0.85;
+            state.shakeIntensity = 11;
+            spawnSparks(820, 360, 36, "#38bdf8");
+          });
+        }
+
+        const chainsCut = t > 31;
+        camZoom = chainsCut ? 1.12 : (t > 15 && t < 20) ? 1.16 : 1.05;
+        applyCamera(camZoom, chainsCut ? -40 : 0, 0);
+
+        drawChamberBackground(t, chainsCut);
+
+        const isDashing = t > 29 && t < 33;
+        const dashX = isDashing ? Math.sin(((t - 29) / 4) * Math.PI) * 340 : 0;
+        const parryPose = t > 15.5 && t < 18.5;
+
+        drawAstra(340 + dashX + (parryPose ? 170 : 0), 568, 1.25, {
+          facing: 1,
+          time: t,
+          windAura: true,
+          guardPose: parryPose,
+          dashing: isDashing,
+          attackSwing: t > 30 && t < 32 ? (t - 30) / 2 : 0
+        });
+
+        drawGiantSkeleton(820, 568, 1.14, {
+          time: t,
+          chained: !chainsCut,
+          allied: chainsCut,
+          katanaSwing: t > 15 && t < 18 ? (t - 15) / 3 : 0
+        });
+
+        if (t > 35.5) {
+          drawLordRegent(1090, 568, 1.25, { facing: -1, time: t, daggerFlurry: 1 });
+        }
+
+      } else if (scId === "scene6A") {
+        if (t >= 4.2) triggerOnce("regentClash1", () => { sound.playSFX("swordClash"); state.shakeIntensity = 11; state.hitFlash = 0.6; spawnSparks(880, 450, 30, "#c084fc"); });
+        if (t >= 7.2) triggerOnce("regentClash2", () => { sound.playSFX("swordClash"); state.shakeIntensity = 12; state.hitFlash = 0.65; spawnSparks(880, 440, 32, "#38bdf8"); });
+        if (t >= 11.5) triggerOnce("daggerFlurrySFX", () => { sound.playSFX("daggerSlash"); state.shakeIntensity = 10; spawnSparks(650, 440, 28, "#a855f7"); });
+        if (t >= 14.0) triggerOnce("daggerFlurrySFX2", () => { sound.playSFX("swordClash"); state.shakeIntensity = 11; spawnSparks(640, 430, 28, "#38bdf8"); });
+        if (t >= 21.5) triggerOnce("skelKatanaSlam", () => { sound.playSFX("heavyImpact"); state.shakeIntensity = 15; spawnSparks(950, 440, 36, "#38bdf8"); });
+        if (t >= 29.0) triggerOnce("astraComboSlash", () => { sound.playSFX("windSlash"); state.shakeIntensity = 13; state.hitFlash = 0.72; spawnSparks(980, 430, 36, "#7dd3fc"); });
+        if (t >= 38.5) triggerOnce("sacrificeBeam", () => { sound.playSFX("shadowBeam"); state.shakeIntensity = 16; spawnSparks(750, 338, 40, "#c084fc"); });
+        if (t >= 52.0) triggerOnce("finalWindBladeRegent", () => { sound.playSFX("windSlash"); state.shakeIntensity = 16; state.hitFlash = 0.95; spawnSparks(1030, 440, 46, "#38bdf8"); });
+
+        const beamActive = t > 38 && t < 46.5;
+        const skeletonDead = t >= 46.5;
+        const windBladeActive = t > 51.5 && t < 55;
+        const regentSplit = t >= 53.5 ? Math.min(1.5, (t - 53.5) / 3.5) : 0;
+
+        camZoom = windBladeActive ? 1.25 : beamActive ? 1.16 : (t > 3 && t < 9) ? 1.15 : 1.07;
+        applyCamera(camZoom, -35, 0);
+        drawChamberBackground(t, true);
+
+        let astraX = 340;
+        let astraY = 568;
+        let astraSwing = 0;
+        let astraGuard = false;
+        let astraDash = false;
+        let astraShout = false;
+
+        if (t >= 2.5 && t < 9.0) {
+          astraX = track(t, [[2.5,340,568],[4.0,770,568],[6.0,690,568],[7.2,775,568],[9.0,740,568]]).x;
+          astraDash = t < 4.2;
+          astraSwing = strikes(t, [[3.8,1.0],[5.0,.9],[6.8,1.0],[8.0,.9]]).s;
+        } else if (t >= 9.0 && t < 16.5) {
+          astraX = track(t, [[9,740,568],[10.4,540,568],[16.5,520,568]]).x;
+          astraGuard = t > 10;
+        } else if (t >= 25.5 && t < 33) {
+          const p = (t - 25.5) / 7.5;
+          astraX = 420 + Math.sin(p * Math.PI) * 440;
+          astraY = 568 - Math.sin(p * Math.PI) * 100;
+          astraDash = true;
+          astraSwing = p > 0.45 && p < 0.75 ? (p - 0.45) * 3 : 0;
+        } else if (t >= 50.5 && t < 55.5) {
+          const p = (t - 50.5) / 5;
+          astraX = 360 + Math.min(540, p * 680);
+          astraDash = true;
+          astraShout = true;
+          astraSwing = windBladeActive ? (t - 51.5) / 3.5 : 0;
+        }
+
+        drawAstra(astraX, astraY, 1.25, {
+          facing: 1,
+          time: t,
+          windAura: true,
+          dashing: astraDash,
+          guardPose: astraGuard,
+          attackSwing: astraSwing,
+          shouting: astraShout
+        });
+
+        if (!skeletonDead) {
+          let skelX = 580;
+          let skelKatana = 0;
+          if (t >= 17 && t < 25.5) {
+            const p = (t - 17) / 8.5;
+            skelX = 580 + Math.sin(p * Math.PI) * 215;
+            skelKatana = p > 0.35 && p < 0.75 ? (p - 0.35) * 2.5 : 0;
+          } else if (t >= 36 && t < 46.5) {
+            skelX = 735;
+          }
+          drawGiantSkeleton(skelX, 568, 1.14, {
+            time: t,
+            chained: false,
+            allied: true,
+            katanaSwing: skelKatana,
+            takingBeam: beamActive
+          });
+        }
+
+        let regentX = 1030;
+        if (t >= 3 && t < 9) regentX = 940;
+        if (t >= 21.5 && t < 25) regentX = 1030 + Math.sin(((t - 21.5) / 3.5) * Math.PI) * 45;
+
+        drawLordRegent(regentX, 568, 1.25, {
+          facing: -1,
+          time: t,
+          daggerFlurry: (t >= 2.5 && t < 16.5) ? 1 : 0,
+          casting: (t >= 34 && t < 46.5),
+          splitProgress: regentSplit
+        });
+
+        if (t >= 9.5 && t < 16) {
+          for (let b = 0; b < 4; b++) {
+            const bx = 980 - ((t * 560 + b * 220) % 460);
+            const by = 400 + b * 28;
+            ctx.strokeStyle = "#9333ea";
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.arc(bx, by, 26, Math.PI * 0.65, Math.PI * 1.35);
+            ctx.stroke();
+            ctx.strokeStyle = "#f3e8ff";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(bx - 3, by, 26, Math.PI * 0.65, Math.PI * 1.35);
+            ctx.stroke();
+          }
+        }
+
+        if (beamActive) {
+          const beamEndX = 755;
+          ctx.save();
+          ctx.strokeStyle = "#7e22ce";
+          ctx.lineWidth = 42 + Math.sin(t * 32) * 9;
+          ctx.beginPath();
+          ctx.moveTo(990, 452);
+          ctx.lineTo(beamEndX, 338);
+          ctx.stroke();
+          ctx.strokeStyle = "#e9d5ff";
+          ctx.lineWidth = 15;
+          ctx.beginPath();
+          ctx.moveTo(990, 452);
+          ctx.lineTo(beamEndX, 338);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (windBladeActive) {
+          const prog = (t - 51.5) / 3.5;
+          ctx.save();
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 18;
+          ctx.beginPath();
+          ctx.arc(650 + prog * 470, 450, 120, -0.75, 0.75);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.arc(650 + prog * 470, 450, 120, -0.75, 0.75);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+      } else if (scId === "scene7A") {
+        if (t < 16) {
+          camZoom = 1.12;
+          applyCamera(camZoom, 0, 0);
+          drawChamberBackground(t, true);
+          ctx.fillStyle = "#1e293b";
+          ctx.strokeStyle = "#eab308";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(760, 558, 28, Math.PI, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          drawAstra(620, 568, 1.25, { facing: 1, time: t, kneeling: true, swordDrawn: false });
+        } else {
+          const t2 = t - 16;
+          camZoom = 1.08 + t2 * 0.01;
+          applyCamera(camZoom, 0, 0);
+          drawVillageBackground(t, false);
+          drawMom(665, 568, 1.25, { facing: -1, time: t, hugging: true, worried: false });
+          drawAstra(615, 568, 1.25, { facing: 1, time: t, hugging: true, swordDrawn: false });
+        }
+
+      } else if (scId === "scene5B") {
+        const AS = [[7.7,1.1],[10.6,.8],[11.5,.8],[12.4,.9],[14.6,.8],[15.5,.9],[27.9,.8],[28.9,.8],[29.9,.8],[30.9,.8],[31.9,1.0],[41.3,1.8]];
+        const AH = [[770,410,"#38bdf8",1],[735,470,"#c084fc",.6],[760,440,"#38bdf8",.6],[790,420,"#7dd3fc",.8],[740,455,"#c084fc",.6],[775,430,"#38bdf8",.9],[820,380,"#7dd3fc",.7],[850,470,"#38bdf8",.7],[800,330,"#7dd3fc",.7],[880,440,"#38bdf8",.7],[830,400,"#ffffff",1.2],[840,425,"#38bdf8",1.8]];
+        const SK = [[17.6,2.2],[23.3,2.2],[37.7,2.4]];
+        const SH = [[700,490,"#fde047",1.2,"heavyImpact"],[690,480,"#c084fc",1.5,"swordClash"],[700,465,"#ef4444",2.2,"heavyImpact"]];
+        AS.forEach(([s0,d],i) => { if (t >= s0 + d * CF) triggerOnce("a" + i, () => impact(AH[i][0], AH[i][1], AH[i][2], AH[i][3], i === AS.length - 1 ? "windSlash" : "swordClash")); });
+        SK.forEach(([s0,d],i) => { if (t >= s0 + d * CF) triggerOnce("s" + i, () => impact(SH[i][0], SH[i][1], SH[i][2], SH[i][3], SH[i][4])); });
+
+        const st = strikes(t, AS), sk = strikes(t, SK);
+        const windCut = t > 42 && t < 45;
+        const skelSplit = t >= 42.5 ? Math.min(1.5, (t - 42.5) / 4) : 0;
+        const aT = track(t, [[0,300,568],[5,360,568],[7.2,470,568],[8.25,730,392],[9.6,650,568],[10.6,690,568],[12.4,735,568],[13.6,640,568],[14.6,700,568],[15.8,720,568],[17.2,600,568],[18.7,455,568],[19.6,520,500],[20.6,560,568],[23.3,560,568],[24.4,555,568],[26.5,390,568],[27.9,470,568],[28.9,760,430],[29.9,800,330],[30.9,870,450],[31.9,800,420],[33.4,560,568],[36,470,568],[38.4,560,568],[39.6,470,568],[41.3,420,568],[42.6,740,425],[44.5,760,568],[46,690,568],[56,680,568]]);
+        const kT = track(t, [[0,840,568],[17,840,568],[18.7,790,568],[21,840,568],[23.4,780,568],[25.5,840,568],[37.7,840,568],[38.9,770,568],[41,840,568],[56,840,568]]);
+
+        camZoom = (st.i >= 0 || sk.i >= 0) ? 1.2 : 1.08;
+        applyCamera(camZoom, -30 - (aT.x - 640) * .22, 0);
+        drawChamberBackground(t, false);
+
+        drawAstra(aT.x, aT.y, 1.25, { facing: 1, time: t, windAura: true, injured: t >= 39, attackSwing: st.s, guardPose: t >= 23.3 && t < 25.6, shouting: t < 8.5 || windCut });
+        drawGiantSkeleton(kT.x, 568, 1.16, { time: t, chained: true, katanaSwing: sk.s, guardKatana: t > 9.6 && t < 17 && sk.i < 0, splitProgress: skelSplit });
+
+        if (windCut) {
+          ctx.save();
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 16;
+          ctx.beginPath();
+          ctx.moveTo(620, 425);
+          ctx.lineTo(620 + 460 * eout(clamp01((t - 42) / 0.35)), 425);
+          ctx.stroke();
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 6;
+          ctx.beginPath();
+          ctx.moveTo(620, 425);
+          ctx.lineTo(620 + 460 * eout(clamp01((t - 42) / 0.35)), 425);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+      } else if (scId === "scene6B") {
+        if (t >= 25.2) {
+          triggerOnce("regentExecuteBeam", () => {
+            sound.playSFX("shadowBeam");
+            state.shakeIntensity = 16;
+            state.hitFlash = 0.88;
+            spawnSparks(545, 438, 36, "#a855f7");
+          });
+        }
+        camZoom = 1.08 + Math.min(0.14, t * 0.004);
+        applyCamera(camZoom, 0, 0);
+
+        drawVillageBackground(t, true);
+        if (Math.random() < 0.65) {
+          spawnParticle(Math.random() * W, 540, (Math.random() - 0.5) * 40, -90 - Math.random() * 80, 3, "#fb923c", 2.2);
+        }
+
+        drawMom(760, 568, 1.25, { facing: -1, time: t, fallen: true });
+
+        const teleportedBehind = t >= 23;
+        const regentX = teleportedBehind ? 330 : 830;
+        const regentFacing = teleportedBehind ? 1 : -1;
+        if (t < 22 || t >= 23) {
+          drawLordRegent(regentX, 568, 1.25, {
+            facing: regentFacing,
+            time: t,
+            daggerFlurry: 1,
+            casting: t >= 24 && t < 29
+          });
+        }
+
+        const astraWalkX = Math.min(520, 220 + t * 24);
+        const astraDead = t >= 28;
+        drawAstra(astraDead ? 660 : astraWalkX, 568, 1.25, {
+          facing: 1,
+          time: t,
+          injured: true,
+          walking: !astraDead && astraWalkX < 520,
+          lying: astraDead,
+          swordDrawn: !astraDead
+        });
+
+        if (t >= 25 && t < 28.5) {
+          ctx.save();
+          ctx.strokeStyle = "#7e22ce";
+          ctx.lineWidth = 32;
+          ctx.beginPath();
+          ctx.moveTo(370, 438);
+          ctx.lineTo(545, 438);
+          ctx.stroke();
+          ctx.strokeStyle = "#e9d5ff";
+          ctx.lineWidth = 12;
+          ctx.beginPath();
+          ctx.moveTo(370, 438);
+          ctx.lineTo(545, 438);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      updateAndDrawParticles(dt);
+      ctx.restore();
+
+      if (state.hitFlash > 0.01) {
+        ctx.fillStyle = `rgba(224, 242, 254, ${state.hitFlash * 0.45})`;
+        ctx.fillRect(0, 0, W, H);
+        state.hitFlash = Math.max(0, state.hitFlash - dt * 2.8);
+      }
+
+      if (state.fadeAlpha > 0) {
+        ctx.fillStyle = `rgba(4, 6, 14, ${state.fadeAlpha})`;
+        ctx.fillRect(0, 0, W, H);
+        state.fadeAlpha = Math.max(0, state.fadeAlpha - dt * 1.4);
+      }
+    }
+
+    function applyCamera(zoom, panX, panY) {
+      if (!cam.init) { cam.z = zoom; cam.x = panX; cam.y = panY; cam.init = true; }
+      else { cam.z = damp(cam.z, zoom, 3.2); cam.x = damp(cam.x, panX, 3.2); cam.y = damp(cam.y, panY, 3.2); }
+      const z = cam.z * (1 + cam.punch);
+      ctx.translate(W / 2 + cam.x, H / 2 + cam.y);
+      ctx.scale(z, z);
+      ctx.translate(-W / 2, -H / 2);
+    }
+
+    /* =========================================================================
+       8. MAIN ANIMATION LOOP & SUBTITLE SYNCHRONIZATION
+       ========================================================================= */
+    let lastTimestamp = 0;
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+
+    function updateSubtitles() {
+      if (state.mode !== "playing") {
+        subtitleBox.classList.remove("visible");
+        return;
+      }
+      const sc = SCENES[state.sceneId];
+      if (!sc) return;
+
+      let activeBeat = null;
+      for (let i = sc.beats.length - 1; i >= 0; i--) {
+        if (state.sceneTime >= sc.beats[i].t) {
+          activeBeat = sc.beats[i];
+          break;
+        }
+      }
+      if (activeBeat) {
+        speakerLabel.textContent = activeBeat.speaker;
+        speakerLabel.style.color =
+          activeBeat.speaker.includes("ASTRA") ? "#38bdf8" :
+          activeBeat.speaker.includes("MOM") ? "#fca5a5" :
+          activeBeat.speaker.includes("REGENT") ? "#c084fc" :
+          activeBeat.speaker.includes("SKELETON") ? "#fde047" : "#7dd3fc";
+        dialogueText.textContent = typeof activeBeat.text === "function" ? activeBeat.text() : activeBeat.text;
+        subtitleBox.classList.add("visible");
+      } else {
+        subtitleBox.classList.remove("visible");
+      }
+    }
+
+    function loop(timestamp) {
+      if (!lastTimestamp) lastTimestamp = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000);
+      lastTimestamp = timestamp;
+      frameDt = dt;
+      let sdt = dt;
+      if (state.hitStop > 0) { state.hitStop -= dt; sdt = dt * .06; }
+      cam.punch *= Math.pow(.002, dt);
+
+      if (state.mode === "playing") {
+        state.sceneTime += sdt;
+        state.totalMovieTime += dt;
+        timerDisplay.textContent = `${formatTime(state.totalMovieTime)} / 04:20`;
+
+        const sc = SCENES[state.sceneId];
+        if (sc && state.sceneTime >= sc.duration) {
+          sc.onEnd();
+        }
+      }
+
+      updateSubtitles();
+      try {
+        renderCurrentScene(sdt);
+      } catch (err) {
+        console.error("Render frame recovery:", err);
+      }
+      requestAnimationFrame(loop);
+    }
+
+    /* =========================================================================
+       9. START & RESTART CONTROLS
+       ========================================================================= */
+    function startOrRestartMovie() {
+      sound.init();
+      if (window.songActive) { songEl.currentTime = 0; songEl.play().catch(() => {}); }
+      titleOverlay.style.display = "none";
+      endingOverlay.style.display = "none";
+      choiceOverlay.classList.remove("active");
+
+      state.mode = "playing";
+      state.totalMovieTime = 0;
+      state.choice1Result = "gentle";
+      state.choice2Result = "ask";
+      transitionTo("scene1");
+    }
+
+    document.getElementById("start-btn").addEventListener("click", startOrRestartMovie);
+    document.getElementById("replay-btn").addEventListener("click", startOrRestartMovie);
+    document.getElementById("restart-hud-btn").addEventListener("click", startOrRestartMovie);
+
+    document.getElementById("mute-btn").addEventListener("click", (e) => {
+      sound.init();
+      const isMuted = sound.toggleMute();
+      songEl.muted = isMuted;
+      e.target.textContent = isMuted ? "🔇 Muted" : "🔊 Audio On";
+    });
+
+    // Optional soundtrack: plays audio/kyrie.mp3 if you add it to the repo, or any file chosen with the Load Song button
+    const songEl = document.getElementById("bgm-song");
+    window.songActive = false;
+    songEl.volume = 0.7;
+    songEl.addEventListener("canplay", () => { window.songActive = true; });
+    songEl.addEventListener("error", () => { window.songActive = false; });
+    document.getElementById("song-btn").addEventListener("click", () => document.getElementById("song-file").click());
+    document.getElementById("song-file").addEventListener("change", (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      songEl.src = URL.createObjectURL(f); songEl.load(); window.songActive = true;
+      if (state.mode !== "title") songEl.play().catch(() => {});
+      document.getElementById("song-btn").textContent = "🎵 Song Loaded";
+    });
+
+    // Render initial frame immediately and begin animation loop
+    renderCurrentScene(0.016);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
